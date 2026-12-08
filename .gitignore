@@ -1,0 +1,14 @@
+# 白名单：只公开代码和配置。数据集、模型权重、实验结果、报告、任务书都不进仓库。
+/*
+!/.gitignore
+!/.github/
+!/LICENSE
+!/pyproject.toml
+!/uv.lock
+!/src/
+__pycache__/
+*.pyc
+.DS_Store
+*.pt
+*.onnx
+*_openvino_model/

@@ -1,0 +1,10 @@
+[project]
+name = "ebike-brand"
+version = "0.1.0"
+description = "两段式校园电瓶车检测与品牌识别：YOLO26n 框车 + 品牌特征检测 + 投票"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.2",
+    "ultralytics==8.4.226",
+    "uvicorn>=0.56.0",
+]
