@@ -1,0 +1,89 @@
+# 代码说明
+
+按流程分五块。命令都在项目根目录运行，依赖用 uv 管理（`uv sync`）。数据、权重、结果目录的约定见上一级的 README。
+
+## 1. 数据与标注
+
+| 文件 | 作用 |
+| --- | --- |
+| `label_tool/` | 本地标注网页（FastAPI + 原生 HTML/JS）。`/` 车框审阅，`/brand` 品牌特征标注 |
+| `make_crops.py` | 按车框裁出单辆车（外扩 10%，长边 ≤ 1280），生成 `data_brand/crops/` 和裁剪清单 |
+| `export_brand.py` | 品牌特征标注 → 模型 B 的 YOLO 训练集（Unknown 当背景图，少于 3 框的特征不作为类别） |
+| `export_voc.py` | 标注 → Pascal VOC xml（交作业用的标注格式） |
+
+```bash
+uv run python src/label_tool/server.py      # http://127.0.0.1:8765 和 /brand
+uv run python src/make_crops.py
+uv run python src/export_brand.py
+```
+
+## 2. 训练
+
+| 文件 | 作用 |
+| --- | --- |
+| `train.py` | 单卡训练（Ultralytics），记录机器环境，结束后用 best.pt 在 val 上重新评估，写 `summary.json` |
+| `plot_training.py` | 训练曲线和 `训练记录.md` |
+| `augment.yaml` | 模型 A 的训练 / 增强参数 |
+| `augment_brand_v1.yaml` | 模型 B 的训练 / 增强参数（采用） |
+| `augment_brand.yaml` | 模型 B 的旧参数（对照组用过，留作复现） |
+
+```bash
+uv run python src/train.py --name det_s0 --seed 0      # 模型 A（默认数据和参数就是模型 A 的）
+uv run python src/train.py --name brand_s0 --model weights/yolo26n.pt --data data_brand/yolo/data.yaml \
+    --cfg src/augment_brand_v1.yaml --epochs 200 --patience 40 --seed 0
+uv run python src/plot_training.py <训练结果目录>
+```
+
+## 3. 推理
+
+| 文件 | 作用 |
+| --- | --- |
+| `pipeline.py` | 两段式流水线：读图转正 → 模型 A → 裁剪 → 模型 B → 投票。模型目录里按 OpenVINO > ONNX > PyTorch 找模型（`backend` 可强制指定）；放多个 `detect-*` / `brand-*` 时自动做多种子集成 |
+| `brand_vote.py` | 投票规则（同一特征只算一次，按品牌求和取最大，没有特征 → Unknown），带自测 |
+| `predict.py` | **课程接口**：`-dir -model -out`，每张图一个 VOC xml |
+
+```bash
+uv run python src/predict.py -dir <图片目录> -model weights/final -out <输出目录> [-backend openvino]
+```
+
+模型目录的约定：
+
+```
+weights/final/          detect.pt、brand.pt，以及导出的 detect_openvino_model/、brand_openvino_model/
+weights/final_int8/     INT8 量化的 OpenVINO 模型
+weights/ensemble/       detect-s<种子>.pt × 4、brand-s<种子>.pt × 4，以及各自的 OpenVINO 模型
+weights/ensemble_int8/  集成的 INT8 版本
+```
+
+## 4. 部署与测速
+
+| 文件 | 作用 |
+| --- | --- |
+| `export_openvino.py` | 模型目录里的 .pt → OpenVINO。默认 FP32（放回同一目录）；`--int8` 用 NNCF 训练后量化（校准只用训练集），放到 `<目录>_int8/` |
+| `bench.py` | CPU 测速：多个「模型方案:后端」逐张计时（分段 + 接口口径），并和参考输出逐张比对 |
+| `sysinfo.py` | CPU 型号、核数、内存、库版本（Windows / Linux / macOS） |
+| `make_bench_kit.py` | 打独立测速包 `dist/ebike_bench/`（代码 + 模型 + 图片 + 参考输出 + 钉死的依赖 + 一键脚本） |
+| `bench_kit/` | 测速包的模板：`pyproject.toml`（Linux 走 PyTorch CPU 索引）、`run_bench.bat/.sh`、`run_predict.bat/.sh`、README |
+
+```bash
+uv run python src/export_openvino.py weights/final weights/ensemble
+uv run --with "nncf>=2.14" python src/export_openvino.py weights/final weights/ensemble --int8
+uv run python src/bench.py --limit 20                  # 本机测速
+uv run python src/make_bench_kit.py                    # → dist/ebike_bench.zip
+```
+
+## 5. 评估、报告与展示
+
+| 文件 | 作用 |
+| --- | --- |
+| `eval_pipeline.py` | 在 val 上评估整条流水线：按品牌的 P、R、mAP50、mAP50-95（匹配和 AP 用 Ultralytics 的函数），混淆和速度 |
+| `eval_seeds.py` | 多随机种子：逐个种子评估、按序号配对跑流水线、集成评估，并生成 `weights/ensemble/` |
+| `report_data.py` | 为报告补算曲线和逐车数据（各模型的 PR / F1 曲线、每类 AP、逐车结果、逐张耗时） |
+| `report_figures.py` | 报告的全部图（统计图 SVG + 纯矢量 PDF，照片拼图 JPG），配色统一 |
+| `demo/` | 展示 Demo：`server.py`（FastAPI，`/api/predict` 返回每一步的中间结果）+ `static/`（原生网页） |
+
+```bash
+uv run python src/eval_pipeline.py --model weights/final --out 结果/流水线评估_<日期> [--backend openvino]
+uv run python src/eval_seeds.py --out 结果/多种子评估_<日期>
+uv run python src/demo/server.py                      # http://127.0.0.1:8770
+```

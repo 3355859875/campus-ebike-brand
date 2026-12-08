@@ -36,24 +36,34 @@ flowchart LR
   - **框特征**：只能从这辆车所属品牌的特征里选，避免标错品牌。
   - **特征表**：管理所有特征。特征 ID 永久不变；新建时必须写说明；网页从已标的框里自动截取样例小图；特征可以合并、停用。标注按特征 ID 保存，导出训练集时才分配类号。
 
+## 多种子集成
+
+小验证集上单个随机种子的结果波动很大（本项目同一组参数换种子，按品牌 mAP50 在 0.41–0.51 之间）。`pipeline.py` 支持把多个种子的模型合起来用：模型目录里放 `detect-*`、`brand-*` 多个模型即可。
+
+- 模型 A：各模型的框按 IoU ≥ 0.55 聚类，坐标按置信度加权平均，置信度 = 各模型之和 ÷ 模型数（没检出按 0 算）。
+- 模型 B：每个特征在每个模型里取最高置信度，再对模型求平均，然后照常投票。
+
+## 部署：OpenVINO
+
+`export_openvino.py` 把模型导出成 OpenVINO（FP32，或用 NNCF 做 INT8 训练后量化，校准只用训练集）。流水线会优先加载 OpenVINO 模型。`bench.py` 在 CPU 上逐张计时并和参考输出比对；`make_bench_kit.py` 打一个可以拷到其他电脑（Windows / Linux）一键测速的包，依赖由 `uv.lock` 钉死，Linux 上 PyTorch 用 CPU 版。
+
+## 展示 Demo
+
+`src/demo/`：FastAPI 后端 + 原生网页。上传一张照片，可以逐步查看模型 A 的框、裁剪范围、模型 B 检出的品牌特征和投票过程，切换单模型 / 集成、OpenVINO / PyTorch，调整两个阈值。
+
+```bash
+uv run python src/demo/server.py      # http://127.0.0.1:8770
+```
+
 ## 目录
 
-```
-src/
-  predict.py          接口：-dir 图片目录 -model 模型目录 -out 输出目录 → 每张图一个 VOC xml
-  pipeline.py         两段式流水线（模型目录里优先加载 OpenVINO，其次 ONNX，最后 .pt）
-  brand_vote.py       投票规则（带自测：python src/brand_vote.py）
-  eval_pipeline.py    在 val 上评估整条流水线：按品牌算 P、R、mAP50、mAP50-95，统计混淆和速度
-  train.py            训练（Ultralytics），记录机器环境，结束后用 best.pt 重新评估
-  plot_training.py    训练曲线和训练记录
-  augment.yaml        模型 A 的训练 / 增强参数
-  augment_brand_v1.yaml  模型 B 的训练 / 增强参数
-  make_crops.py       车框 → 单辆车裁剪图
-  export_brand.py     品牌特征标注 → YOLO 训练集
-  export_voc.py       标注 → Pascal VOC xml
-  report_figures.py   评估结果作图
-  label_tool/         标注网页
-```
+每个脚本的作用和用法见 [`src/README.md`](../src/README.md)。按流程分为：
+
+- **数据与标注**：`label_tool/`、`make_crops.py`、`export_brand.py`、`export_voc.py`
+- **训练**：`train.py`、`plot_training.py`、`augment*.yaml`
+- **推理**：`pipeline.py`、`brand_vote.py`、`predict.py`（课程接口）
+- **部署与测速**：`export_openvino.py`、`bench.py`、`sysinfo.py`、`make_bench_kit.py`、`bench_kit/`
+- **评估、报告与展示**：`eval_pipeline.py`、`eval_seeds.py`、`report_data.py`、`report_figures.py`、`demo/`
 
 ## 数据组织（需自备）
 
@@ -88,6 +98,7 @@ uv run python src/train.py --name brand --data data_brand/yolo/data.yaml --cfg s
     --model weights/yolo26n.pt --epochs 200 --patience 40 --seed 42
 
 # 3. 把两个 best.pt 分别复制成 <模型目录>/detect.pt 和 <模型目录>/brand.pt，然后：
+uv run python src/export_openvino.py <模型目录>              # 可选：导出 OpenVINO，之后自动优先使用
 uv run python src/predict.py -dir <图片目录> -model <模型目录> -out <输出目录>
 uv run python src/eval_pipeline.py --model <模型目录> --out <评估输出目录>
 ```
