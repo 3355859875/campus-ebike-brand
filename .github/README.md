@@ -47,6 +47,23 @@ flowchart LR
 
 `export_openvino.py` 把模型导出成 OpenVINO（FP32，或用 NNCF 做 INT8 训练后量化，校准只用训练集）。流水线会优先加载 OpenVINO 模型。`bench.py` 在 CPU 上逐张计时并和参考输出比对；`make_bench_kit.py` 打一个可以拷到其他电脑（Windows / Linux）一键测速的包，依赖由 `uv.lock` 钉死，Linux 上 PyTorch 用 CPU 版。
 
+## 结果（v1.0）
+
+验证集 66 张图 / 129 辆车，没有单独的测试集。最终采用**单模型 OpenVINO INT8**：
+
+| 方案 | 品牌 mAP50 | 品牌 mAP50-95 | 品牌判对 | i5-14600KF | Apple M4 |
+| --- | --- | --- | --- | --- | --- |
+| 单模型 · PyTorch | 0.427 | 0.359 | 98 / 129 | 268 ms | 160 ms |
+| 单模型 · OpenVINO FP32 | 0.471 | 0.382 | 100 / 129 | 199 ms | 127 ms |
+| **单模型 · OpenVINO INT8（采用）** | **0.509** | **0.407** | **99 / 129** | **159 ms** | 144 ms |
+| 4 + 4 集成 · OpenVINO INT8 | 0.494 | 0.428 | 99 / 129 | 254 ms | 373 ms |
+
+耗时是每张图的端到端时间（读图 + 两个模型 + 投票）。几点观察：
+
+- 4 个随机种子下，找车很稳（mAP50-95 0.788 ± 0.012），品牌 mAP50 波动较大（0.457 ± 0.044）。不同方案之间的精度差别在这个波动范围内。
+- INT8 只在带 VNNI 指令的 Intel CPU 上加速，在 ARM（M4）上反而更慢。
+- 在 RTX 4090 服务器（主机 CPU 为鲲鹏 920）上，端到端每张 391 ms：一次前向 GPU 只算 2.45 ms，但主机 CPU 要发射约 420 个 kernel，耗时约 19 ms，见 `gpu_micro.py`。
+
 ## 展示 Demo
 
 `src/demo/`：FastAPI 后端 + 原生网页。上传一张照片，可以逐步查看模型 A 的框、裁剪范围、模型 B 检出的品牌特征和投票过程，切换单模型 / 集成、OpenVINO / PyTorch，调整两个阈值。
@@ -62,7 +79,7 @@ uv run python src/demo/server.py      # http://127.0.0.1:8770
 - **数据与标注**：`label_tool/`、`make_crops.py`、`export_brand.py`、`export_voc.py`
 - **训练**：`train.py`、`plot_training.py`、`augment*.yaml`
 - **推理**：`pipeline.py`、`brand_vote.py`、`predict.py`（课程接口）
-- **部署与测速**：`export_openvino.py`、`bench.py`、`sysinfo.py`、`make_bench_kit.py`、`bench_kit/`
+- **部署与测速**：`export_openvino.py`、`bench.py`（CPU / GPU）、`bench_compare.py`、`gpu_micro.py`、`sysinfo.py`、`make_bench_kit.py`、`bench_kit/`
 - **评估、报告与展示**：`eval_pipeline.py`、`eval_seeds.py`、`report_data.py`、`report_figures.py`、`demo/`
 
 ## 数据组织（需自备）

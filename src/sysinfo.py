@@ -19,6 +19,10 @@ def cpu_name() -> str:
             for ln in f:
                 if ln.startswith("model name"):
                     return ln.split(":", 1)[1].strip()
+        # ARM 的 Linux（如鲲鹏）/proc/cpuinfo 里没有 model name，lscpu 能查出来
+        for ln in subprocess.run(["lscpu"], capture_output=True, text=True, timeout=5).stdout.splitlines():
+            if ln.startswith("Model name:"):
+                return ln.split(":", 1)[1].strip()
     except Exception:
         pass
     return platform.processor() or platform.machine()

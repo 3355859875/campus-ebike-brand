@@ -60,7 +60,9 @@ weights/ensemble_int8/  集成的 INT8 版本
 | 文件 | 作用 |
 | --- | --- |
 | `export_openvino.py` | 模型目录里的 .pt → OpenVINO。默认 FP32（放回同一目录）；`--int8` 用 NNCF 训练后量化（校准只用训练集），放到 `<目录>_int8/` |
-| `bench.py` | CPU 测速：多个「模型方案:后端」逐张计时（分段 + 接口口径），并和参考输出逐张比对 |
+| `bench.py` | 测速：多个「模型方案:后端」逐张计时（分段 + 网络推理 + 接口口径），并和参考输出逐张比对；`--device cuda:0` 在 GPU 上测（只有 PyTorch） |
+| `bench_compare.py` | 几台机器的测速结果放在一起：汇总表 + 报告的「速度对比」图 |
+| `gpu_micro.py` | GPU 上只测模型 A 的前向（batch 1 / 8 × FP32 / FP16、GPU 实际计算时间、kernel 发射数），判断瓶颈在 GPU 还是主机 CPU |
 | `sysinfo.py` | CPU 型号、核数、内存、库版本（Windows / Linux / macOS） |
 | `make_bench_kit.py` | 打独立测速包 `dist/ebike_bench/`（代码 + 模型 + 图片 + 参考输出 + 钉死的依赖 + 一键脚本） |
 | `bench_kit/` | 测速包的模板：`pyproject.toml`（Linux 走 PyTorch CPU 索引）、`run_bench.bat/.sh`、`run_predict.bat/.sh`、README |
@@ -70,6 +72,7 @@ uv run python src/export_openvino.py weights/final weights/ensemble
 uv run --with "nncf>=2.14" python src/export_openvino.py weights/final weights/ensemble --int8
 uv run python src/bench.py --limit 20                  # 本机测速
 uv run python src/make_bench_kit.py                    # → dist/ebike_bench.zip
+uv run python src/bench_compare.py --run "设备名|CPU|<bench 结果 json>" ... --out 结果/测速对比_<日期>
 ```
 
 ## 5. 评估、报告与展示
