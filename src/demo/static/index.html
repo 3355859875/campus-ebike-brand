@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电瓶车品牌识别</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="title">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="2" y="6" width="17" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/>
+      <rect x="13" y="13" width="17" height="13" rx="3" fill="var(--accent)" opacity=".9"/>
+      <circle cx="21.5" cy="19.5" r="2.6" fill="#fff"/>
+    </svg>
+    <div>
+      <h1>校园电瓶车品牌识别</h1>
+      <p class="sub">模型 A 找车 → 裁剪 → 模型 B 找品牌特征 → 投票</p>
+    </div>
+  </div>
+  <div class="controls">
+    <label class="field">模型方案<select id="model"></select></label>
+    <label class="field">推理后端<select id="backend"><option value="auto">自动</option></select></label>
+    <span id="device" class="device" title="Demo 在本机 CPU 上推理"></span>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="side">
+    <section class="panel">
+      <h2><span class="step">1</span>选一张照片</h2>
+      <label id="drop" class="drop" tabindex="0">
+        <input id="file" type="file" accept="image/*" hidden>
+        <img id="preview" alt="" hidden>
+        <span class="drop-text">
+          <span class="drop-main" id="drop-main">点击上传，或把照片拖到这里</span>
+          <span class="drop-sub" id="drop-sub">也可以直接粘贴（⌘V / Ctrl+V）。jpg、png、webp，25 MB 以内</span>
+        </span>
+      </label>
+      <p class="hint">或者试试验证集里的图：</p>
+      <div id="samples" class="samples"></div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">2</span>调参数</h2>
+      <div class="slider">
+        <div class="slider-head"><span>模型 A 置信度阈值</span><output id="detv">0.25</output></div>
+        <input id="det" type="range" min="0.05" max="0.9" step="0.05" value="0.25" aria-label="模型 A 置信度阈值">
+        <p class="hint">低于它的车框不要。调低能找回远处、被挡住的车，也会多出误检。</p>
+      </div>
+      <div class="slider">
+        <div class="slider-head"><span>投票阈值</span><output id="votev">0.25</output></div>
+        <input id="vote" type="range" min="0.1" max="0.9" step="0.05" value="0.25" aria-label="投票阈值">
+        <p class="hint">低于它的品牌特征不参与投票（卡片里显示为灰色）。调高更保守，更多车会判成 Unknown。</p>
+      </div>
+      <button id="reset" class="link-btn" type="button">恢复默认 0.25 / 0.25</button>
+    </section>
+
+    <details class="panel legend-panel">
+      <summary>颜色 = 品牌</summary>
+      <div id="legend" class="legend"></div>
+    </details>
+  </aside>
+
+  <section class="content" aria-live="polite">
+    <div id="empty" class="empty">
+      <h2>它是怎么认出品牌的</h2>
+      <ol class="how">
+        <li><b>模型 A 找车</b><span>YOLO26n 单类检测，在整张照片里框出每一辆电瓶车。</span></li>
+        <li><b>按车框裁剪</b><span>每个框四周外扩 10% 裁出来，让车标在下一步里变大。</span></li>
+        <li><b>模型 B 找品牌特征</b><span>在单辆车上检测车标、车身字样等 25 种品牌特征。</span></li>
+        <li><b>投票</b><span>同一特征只算一次，按品牌汇总取最高；一个特征都没有就是 Unknown。</span></li>
+      </ol>
+      <p class="hint">左边上传一张照片，或者点一张示例图开始。</p>
+    </div>
+
+    <div id="result" hidden>
+      <div class="stats">
+        <div class="stat"><span class="stat-num" id="s-cars">0</span><span class="stat-lab">辆车</span></div>
+        <div class="stat"><span class="stat-num" id="s-known">0</span><span class="stat-lab">辆认出品牌</span></div>
+        <div class="stat"><span class="stat-num" id="s-ms">0</span><span class="stat-lab" id="s-ms-lab">毫秒</span></div>
+        <div class="stat stat-time">
+          <div id="s-time" class="timebar"></div>
+          <div id="s-time-legend" class="time-legend"></div>
+        </div>
+      </div>
+      <div id="s-brands" class="chips"></div>
+
+      <div class="viewer">
+        <div class="viewer-head">
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-view="final" role="tab">最终结果</button>
+            <button class="tab" data-view="a" role="tab">模型 A：找车</button>
+            <button class="tab" data-view="crop" role="tab">裁剪范围</button>
+            <button class="tab" data-view="models" role="tab" id="tab-models" hidden>集成：各模型</button>
+          </div>
+          <div class="viewer-tools">
+            <label class="toggle"><input type="checkbox" id="labels" checked> 标签</label>
+            <button id="download" class="link-btn" type="button">导出 JSON</button>
+          </div>
+        </div>
+        <p class="view-note" id="view-note"></p>
+        <div class="stage">
+          <img id="photo" alt="识别的照片">
+          <svg id="overlay" class="overlay"></svg>
+        </div>
+      </div>
+
+      <div class="cards-head">
+        <h2>模型 B + 投票：逐车查看</h2>
+        <p class="hint">黄框是模型 B 检出的品牌特征。鼠标移到卡片上，上图会高亮这辆车；点上图的框会跳到对应卡片。</p>
+      </div>
+      <div id="cards" class="cards"></div>
+    </div>
+
+    <div id="busy" class="busy" hidden><div class="spinner"></div><span id="busy-text">识别中…</span></div>
+    <div id="error" class="error" role="alert" hidden></div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
