@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电瓶车标注审阅</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --text: #1f1f1d; --muted: #6b6a66; --line: #e2e0da;
+    --accent: #2563eb; --danger: #dc2626;
+    --stage: #2a2a28; --box: #22c55e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1a; --panel: #242423; --text: #ecebe7; --muted: #a09e98; --line: #3a3936;
+            --accent: #60a5fa; --danger: #f87171; --stage: #111110; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--bg); color: var(--text); }
+
+  /* ---------- 总览 ---------- */
+  #grid { display: none; min-height: 100%; }
+  body.mode-grid #grid { display: block; }
+  .gbar { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .gbar h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 3px 10px; cursor: pointer; border-left: 1px solid var(--line); }
+  .seg button:first-child { border-left: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .gbar .lab { color: var(--muted); font-size: 12px; margin-right: -8px; }
+  .gbar input[type=search] { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 8px; width: 130px; }
+  .gbar .sum { color: var(--muted); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card, 220px), 1fr)); gap: 12px; padding: 14px 16px 40px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: pointer; }
+  .card:hover { border-color: var(--accent); }
+  .card.last { outline: 2px solid var(--accent); }
+  .pic { position: relative; background: var(--stage); }
+  .pic img { display: block; width: 100%; height: 100%; object-fit: fill; }
+  .pic i { position: absolute; border: 2px solid var(--box); box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+  .cap { padding: 6px 8px; font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .cap b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tag { padding: 0 5px; border-radius: 4px; background: var(--bg); color: var(--muted); }
+  .tag.flag { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+  .empty { padding: 60px; text-align: center; color: var(--muted); }
+
+  /* ---------- 编辑 ---------- */
+  #editor { display: none; height: 100vh; flex-direction: column; }
+  body.mode-edit #editor { display: flex; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .top .name { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .top .meta { color: var(--muted); font-size: 12px; }
+  .top .sp { flex: 1; }
+  .top button { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
+  .top button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .top button.primary kbd { background: transparent; color: #fff; border-color: rgba(255,255,255,.55); }
+  .top button.warn { color: var(--danger); }
+  .top button[hidden] { display: none; }
+  #banner { padding: 6px 16px; font-size: 13px; display: none; }
+  #banner.on { display: block; }
+  #banner.dirty { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  #banner.flag { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+  #stage { flex: 1; position: relative; background: var(--stage); min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .help { padding: 8px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
+  #toast { position: fixed; right: 20px; bottom: 48px; background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+  #toast.show { opacity: .92; }
+</style>
+</head>
+<body class="mode-grid">
+
+<section id="grid">
+  <div class="gbar">
+    <h1>电瓶车标注审阅</h1><a href="/brand" style="color:var(--accent);text-decoration:none">品牌标注 →</a>
+    <span class="lab">来源</span><span class="seg" data-k="kind"><button data-v="">全部</button><button data-v="主数据">主数据</button><button data-v="补标">补标</button></span>
+    <span class="lab">划分</span><span class="seg" data-k="split"><button data-v="">全部</button><button data-v="train">train</button><button data-v="val">val</button></span>
+    <span class="lab">状态</span><span class="seg" data-k="status"><button data-v="">全部</button><button data-v="疑点">疑点</button></span>
+    <input type="search" id="q" placeholder="编号">
+    <span class="lab">大小</span><input type="range" id="zoom" min="140" max="420" step="20" value="220">
+    <span class="sum" id="sum"></span>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section id="editor">
+  <div class="top">
+    <button id="btnBack">← 总览 <kbd>G</kbd></button>
+    <span class="name" id="name">—</span>
+    <span class="meta" id="meta"></span>
+    <span class="sp"></span>
+    <span class="meta" id="pos"></span>
+    <span class="meta" id="count"></span>
+    <button id="btnSave" class="primary">保存并下一张 <kbd>Enter</kbd></button>
+  </div>
+  <div id="banner"></div>
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <div class="help">
+    拖动画框 · 拖框内移动 · 拖四角改大小 · <kbd>Del</kbd> 删选中框 · <kbd>⌘Z</kbd> 撤销 ·
+    <kbd>S</kbd> 保存 · <kbd>Enter</kbd> 保存并下一张 · <kbd>A</kbd>/<kbd>D</kbd> 上/下一张（改过会自动保存）·
+    <kbd>H</kbd> 隐藏框 · <kbd>G</kbd> 回总览 · 翻页范围 = 总览里当前筛出来的图
+  </div>
+</section>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+async function api(path, opt) { const r = await fetch(path, opt); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+let tt; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 1600); }
+
+// ================= 总览 =================
+let items = [], byName = {}, filt = store.get("filt", { kind: "", split: "", status: "", q: "" }), lastName = store.get("last", "");
+
+function matches(it) {
+  if (filt.kind && it.kind !== filt.kind) return false;
+  if (filt.split && it.split !== filt.split) return false;
+  if (filt.status === "疑点" && !it.flags.length) return false;
+  const q = filt.q.trim().toLowerCase();
+  if (q && !it.name.toLowerCase().includes(q)) return false;
+  return true;
+}
+const visible = () => items.filter(matches);
+
+function cardHTML(it) {
+  const boxes = it.boxes.map(([x, y, w, h]) =>
+    `<i style="left:${(x - w / 2) * 100}%;top:${(y - h / 2) * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`).join("");
+  const fl = it.flags.length ? `<span class="tag flag" title="${it.flags.join("\n")}">⚠ ${it.flags.length}</span>` : "";
+  return `<div class="card${it.name === lastName ? " last" : ""}" data-n="${it.name}">
+    <div class="pic" style="aspect-ratio:${it.w}/${it.h}"><img loading="lazy" src="/img/${it.name}.jpg?s=thumb" alt="">${boxes}</div>
+    <div class="cap"><b>${it.name}</b><span class="tag">${it.split}</span>${it.kind === "补标" ? '<span class="tag">补标</span>' : ""}
+      <span class="tag">${it.boxes.length} 框</span>${fl}</div></div>`;
+}
+function renderGrid() {
+  const vis = visible();
+  $("cards").innerHTML = vis.length ? vis.map(cardHTML).join("") : '<div class="empty">没有符合条件的图</div>';
+  const c = (s) => items.filter(s).length;
+  $("sum").textContent = `显示 ${vis.length} / ${items.length} 张 · 疑点 ${c((i) => i.flags.length)}`;
+  document.querySelectorAll(".seg").forEach((s) => s.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === filt[s.dataset.k])));
+  $("q").value = filt.q;
+}
+$("cards").onclick = (e) => { const c = e.target.closest(".card"); if (c) location.hash = "#e=" + c.dataset.n; };
+document.querySelectorAll(".seg").forEach((s) => s.onclick = (e) => {
+  if (e.target.dataset.v === undefined) return; filt[s.dataset.k] = e.target.dataset.v; store.set("filt", filt); renderGrid();
+});
+$("q").oninput = () => { filt.q = $("q").value; store.set("filt", filt); renderGrid(); };
+$("zoom").oninput = () => { document.documentElement.style.setProperty("--card", $("zoom").value + "px"); store.set("zoom", $("zoom").value); };
+$("zoom").value = store.get("zoom", 220); $("zoom").oninput();
+
+function upsert(it) { const i = items.findIndex((x) => x.name === it.name); if (i >= 0) items[i] = it; byName[it.name] = it; }
+
+// ================= 编辑 =================
+const cv = $("cv"), ctx = cv.getContext("2d");
+let cur = null, img = null, boxes = [], dirty = false, sel = -1, hidden = false, undo = [];
+let view = { ox: 0, oy: 0, s: 1, w: 1, h: 1 }, drag = null, mouse = null;
+const HANDLE = 7, MIN_PX = 4;
+
+async function openItem(name) {
+  if (cur && dirty && cur.name !== name && !(await save(false))) { location.hash = "#e=" + cur.name; return; }
+  const d = await api(`/api/items/${name}`);
+  upsert(d);
+  cur = d; boxes = d.boxes.map((b) => b.slice(0, 4)); dirty = false; sel = -1; undo = [];
+  lastName = name; store.set("last", name);
+  img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = `/img/${name}.jpg?s=view`; });
+  $("name").textContent = name;
+  $("meta").textContent = `${d.kind} · ${d.split} · ${d.w}×${d.h}`;
+  const vis = visible(), p = vis.findIndex((x) => x.name === name);
+  $("pos").textContent = p >= 0 ? `${p + 1} / ${vis.length}` : "（不在当前筛选里）";
+  layout(); updateUI();
+  // 预取下一张
+  const nx = vis[p + 1]; if (nx) { const pre = new Image(); pre.src = `/img/${nx.name}.jpg?s=view`; }
+}
+
+async function save(next) {
+  if (!cur) return false;
+  if (boxes.length === 0 && !confirm(`${cur.name} 一个框都没有，确定保存成「图里没有电瓶车」吗？`)) return false;
+  const d = await api(`/api/items/${cur.name}/labels`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes }) });
+  upsert(d); cur = d; dirty = false; boxes = d.boxes.map((b) => b.slice(0, 4));
+  toast(`已保存 ${cur.name}（${d.boxes.length} 个框）`);
+  updateUI();
+  if (next) step(1);
+  return true;
+}
+function step(k) {
+  const vis = visible(); if (!vis.length) return;
+  const p = vis.findIndex((x) => x.name === cur.name);
+  const j = p === -1 ? 0 : Math.min(vis.length - 1, Math.max(0, p + k));
+  if (vis[j].name !== cur.name) location.hash = "#e=" + vis[j].name; else toast(k > 0 ? "已经是最后一张" : "已经是第一张");
+}
+async function backToGrid() {
+  if (dirty && !(await save(false))) return;
+  location.hash = "#grid";
+}
+
+function updateUI() {
+  const b = $("banner"); let cls = "", msg = "";
+  const fl = dirty ? [] : cur.flags;
+  if (dirty) { cls = "dirty"; msg = "有改动还没保存：翻页或回总览时会自动保存。"; }
+  else if (fl.length) { cls = "flag"; msg = "⚠ " + fl.join("；"); }
+  b.className = cls ? "on " + cls : ""; b.textContent = msg;
+  $("count").textContent = `${boxes.length} 个框`;
+  draw();
+}
+
+function layout() {
+  const r = $("stage").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (img) {
+    const pad = 24, s = Math.min((r.width - 2 * pad) / img.width, (r.height - 2 * pad) / img.height);
+    view = { s, w: img.width * s, h: img.height * s, ox: (r.width - img.width * s) / 2, oy: (r.height - img.height * s) / 2 };
+  }
+  draw();
+}
+const toPx = (b) => [view.ox + (b[0] - b[2] / 2) * view.w, view.oy + (b[1] - b[3] / 2) * view.h, view.ox + (b[0] + b[2] / 2) * view.w, view.oy + (b[1] + b[3] / 2) * view.h];
+function fromPx(x1, y1, x2, y2) {
+  const cl = (v) => Math.min(1, Math.max(0, v));
+  const a = cl((Math.min(x1, x2) - view.ox) / view.w), b = cl((Math.min(y1, y2) - view.oy) / view.h);
+  const c = cl((Math.max(x1, x2) - view.ox) / view.w), d = cl((Math.max(y1, y2) - view.oy) / view.h);
+  return [(a + c) / 2, (b + d) / 2, c - a, d - b];
+}
+const inImage = (x, y) => x >= view.ox && x <= view.ox + view.w && y >= view.oy && y <= view.oy + view.h;
+
+function draw() {
+  const r = $("stage").getBoundingClientRect();
+  ctx.clearRect(0, 0, r.width, r.height);
+  if (!img || !cur) return;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, view.ox, view.oy, view.w, view.h);
+  if (!hidden) {
+    boxes.forEach((b, i) => {
+      const [x1, y1, x2, y2] = toPx(b), color = css("--accent");
+      ctx.lineWidth = i === sel ? 3 : 2;
+      ctx.strokeStyle = color; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      if (i === sel) {
+        ctx.fillStyle = color + "22"; ctx.fillRect(x1, y1, x2 - x1, y2 - y1); ctx.fillStyle = "#fff";
+        for (const [hx, hy] of [[x1, y1], [x2, y1], [x1, y2], [x2, y2]]) { ctx.fillRect(hx - HANDLE / 2, hy - HANDLE / 2, HANDLE, HANDLE); ctx.strokeRect(hx - HANDLE / 2, hy - HANDLE / 2, HANDLE, HANDLE); }
+      }
+      ctx.font = "12px -apple-system, sans-serif";
+      const t = String(i + 1), tw = ctx.measureText(t).width + 8, ty = Math.max(view.oy, y1 - 17);
+      ctx.fillStyle = color; ctx.fillRect(x1, ty, tw, 17); ctx.fillStyle = "#fff"; ctx.fillText(t, x1 + 4, ty + 13);
+    });
+  }
+  if (drag && drag.mode === "new") { ctx.setLineDash([4, 3]); ctx.strokeStyle = css("--accent"); ctx.lineWidth = 2; ctx.strokeRect(drag.x0, drag.y0, drag.x - drag.x0, drag.y - drag.y0); ctx.setLineDash([]); }
+  if (mouse && !drag && inImage(mouse.x, mouse.y)) {
+    ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.moveTo(view.ox, mouse.y); ctx.lineTo(view.ox + view.w, mouse.y); ctx.moveTo(mouse.x, view.oy); ctx.lineTo(mouse.x, view.oy + view.h); ctx.stroke();
+  }
+}
+function hit(x, y) {
+  if (sel >= 0) {
+    const [x1, y1, x2, y2] = toPx(boxes[sel]), cs = [[x1, y1], [x2, y1], [x1, y2], [x2, y2]];
+    for (let k = 0; k < 4; k++) if (Math.abs(x - cs[k][0]) <= HANDLE && Math.abs(y - cs[k][1]) <= HANDLE) return { i: sel, corner: k };
+  }
+  let best = -1, area = Infinity;   // 重叠时选最小的框
+  boxes.forEach((b, i) => { const [x1, y1, x2, y2] = toPx(b); if (x >= x1 && x <= x2 && y >= y1 && y <= y2 && (x2 - x1) * (y2 - y1) < area) { best = i; area = (x2 - x1) * (y2 - y1); } });
+  return best >= 0 ? { i: best, corner: -1 } : null;
+}
+function snapshot() { undo.push(JSON.stringify(boxes)); if (undo.length > 100) undo.shift(); }
+function touched() { dirty = true; updateUI(); }
+const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+cv.addEventListener("mousedown", (e) => {
+  if (!img || e.button !== 0) return;
+  const p = pos(e), h = hidden ? null : hit(p.x, p.y);
+  if (h && h.corner >= 0) {
+    const [x1, y1, x2, y2] = toPx(boxes[h.i]), f = [[x2, y2], [x1, y2], [x2, y1], [x1, y1]][h.corner];
+    drag = { mode: "resize", i: h.i, fx: f[0], fy: f[1], before: JSON.stringify(boxes) };
+  } else if (h) { sel = h.i; drag = { mode: "move", i: h.i, x0: p.x, y0: p.y, orig: boxes[h.i].slice(), before: JSON.stringify(boxes) }; }
+  else if (inImage(p.x, p.y)) { sel = -1; drag = { mode: "new", x0: p.x, y0: p.y, x: p.x, y: p.y }; }
+  else sel = -1;
+  draw();
+});
+window.addEventListener("mousemove", (e) => {
+  if (!img || !document.body.classList.contains("mode-edit")) return;
+  const p = pos(e); mouse = p;
+  if (!drag) {
+    const h = hidden ? null : hit(p.x, p.y);
+    cv.style.cursor = h ? (h.corner === 0 || h.corner === 3 ? "nwse-resize" : h.corner > 0 ? "nesw-resize" : "move") : inImage(p.x, p.y) ? "crosshair" : "default";
+    draw(); return;
+  }
+  const cx = Math.min(view.ox + view.w, Math.max(view.ox, p.x)), cy = Math.min(view.oy + view.h, Math.max(view.oy, p.y));
+  if (drag.mode === "new") { drag.x = cx; drag.y = cy; }
+  else if (drag.mode === "resize") { boxes[drag.i] = fromPx(drag.fx, drag.fy, cx, cy); drag.moved = true; }
+  else {
+    const o = drag.orig, dx = (p.x - drag.x0) / view.w, dy = (p.y - drag.y0) / view.h;
+    boxes[drag.i] = [Math.min(1 - o[2] / 2, Math.max(o[2] / 2, o[0] + dx)), Math.min(1 - o[3] / 2, Math.max(o[3] / 2, o[1] + dy)), o[2], o[3]];
+    drag.moved = drag.moved || Math.abs(p.x - drag.x0) + Math.abs(p.y - drag.y0) > 2;
+  }
+  draw();
+});
+window.addEventListener("mouseup", () => {
+  if (!drag) return;
+  if (drag.mode === "new") {
+    if (Math.abs(drag.x - drag.x0) >= MIN_PX && Math.abs(drag.y - drag.y0) >= MIN_PX) {
+      snapshot(); boxes.push(fromPx(drag.x0, drag.y0, drag.x, drag.y)); sel = boxes.length - 1; drag = null; touched(); return;
+    }
+  } else if (drag.moved) { undo.push(drag.before); drag = null; touched(); return; }
+  drag = null; draw();
+});
+cv.addEventListener("mouseleave", () => { mouse = null; draw(); });
+
+window.addEventListener("keydown", async (e) => {
+  if (e.target.tagName === "INPUT") return;
+  const k = e.key.toLowerCase();
+  if (document.body.classList.contains("mode-grid")) return;
+  if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); if (undo.length) { boxes = JSON.parse(undo.pop()); sel = -1; touched(); } return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (k === "delete" || k === "backspace") { e.preventDefault(); if (sel >= 0) { snapshot(); boxes.splice(sel, 1); sel = -1; touched(); } }
+  else if (k === "escape") { drag = null; sel = -1; draw(); }
+  else if (k === "enter") { e.preventDefault(); await save(true); }
+  else if (k === "s") { e.preventDefault(); await save(false); }
+  else if (k === "d" || k === "arrowright") { e.preventDefault(); if (dirty && !(await save(false))) return; step(1); }
+  else if (k === "a" || k === "arrowleft") { e.preventDefault(); if (dirty && !(await save(false))) return; step(-1); }
+  else if (k === "h") { hidden = !hidden; draw(); }
+  else if (k === "g") await backToGrid();
+});
+$("btnSave").onclick = () => save(true);
+$("btnBack").onclick = () => backToGrid();
+window.addEventListener("resize", () => { if (document.body.classList.contains("mode-edit")) layout(); });
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ================= 路由 =================
+async function route() {
+  const m = location.hash.match(/^#e=((?:ebike|extra)_\d{4})$/);
+  if (m && byName[m[1]]) {
+    document.body.className = "mode-edit"; await openItem(m[1]);
+  } else {
+    if (cur && dirty && !(await save(false))) { location.hash = "#e=" + cur.name; return; }
+    document.body.className = "mode-grid"; renderGrid();
+    const c = document.querySelector(`.card[data-n="${lastName}"]`); if (c) c.scrollIntoView({ block: "center" });
+  }
+}
+window.addEventListener("hashchange", route);
+(async () => {
+  items = await api("/api/items"); items.forEach((it) => byName[it.name] = it);
+  route();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>品牌特征标注</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --text: #1f1f1d; --muted: #6b6a66; --line: #e2e0da;
+    --accent: #2563eb; --danger: #dc2626; --ok: #16a34a; --stage: #2a2a28; --sel: #fde68a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1a; --panel: #242423; --text: #ecebe7; --muted: #a09e98; --line: #3a3936;
+            --accent: #60a5fa; --danger: #f87171; --ok: #4ade80; --stage: #111110; --sel: #854d0e; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--bg); color: var(--text); }
+  .tag { padding: 0 5px; border-radius: 4px; background: var(--bg); color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .tag.ok { color: var(--ok); }
+  .tag.b { color: #fff; }
+  .muted { color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 3px 10px; border-left: 1px solid var(--line); }
+  .seg button:first-child { border-left: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .btn { padding: 4px 11px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary kbd { background: transparent; color: #fff; border-color: rgba(255,255,255,.55); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  select, input[type=text], input[type=search] { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 8px; }
+
+  /* 顶栏（卡片墙、特征表共用） */
+  .nav { position: sticky; top: 0; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .row { padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .nav h1 { font-size: 16px; margin: 0; }
+  .nav .lab { color: var(--muted); font-size: 12px; margin-right: -8px; }
+  .nav .sum { color: var(--muted); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .nav a { color: var(--accent); text-decoration: none; }
+  .tabs a { padding: 3px 10px; border-radius: 6px; color: var(--text); }
+  .tabs a.on { background: var(--bg); font-weight: 600; }
+  .brandbar button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 2px 8px; font-size: 13px; display: inline-flex; gap: 5px; align-items: center; }
+  .brandbar button i { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .brandbar button kbd { padding: 0 3px; }
+  .hint { font-size: 12px; color: var(--muted); }
+
+  #grid, #table { display: none; }
+  body.mode-grid #grid, body.mode-table #table { display: block; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card, 180px), 1fr)); gap: 10px; padding: 12px 16px 60px; }
+  .card { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; overflow: hidden; user-select: none; }
+  .card:hover { border-color: var(--accent); }
+  .card.selected { border-color: #f59e0b; background: color-mix(in srgb, var(--sel) 45%, var(--panel)); }
+  .card.last { outline: 2px dashed var(--accent); outline-offset: 1px; }
+  .pic { position: relative; background: var(--stage); }
+  .pic img { display: block; width: 100%; height: 100%; object-fit: fill; }
+  .pic i { position: absolute; border: 2px solid; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+  .pic .open { position: absolute; right: 4px; top: 4px; border: 0; border-radius: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 1px 6px; }
+  .cap { padding: 4px 6px; font-size: 12px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .cap b { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 11px; }
+  .empty { padding: 60px; text-align: center; color: var(--muted); }
+
+  /* 编辑 */
+  #editor { display: none; height: 100vh; }
+  body.mode-edit #editor { display: grid; grid-template-columns: 1fr 360px; }
+  .left { display: flex; flex-direction: column; min-width: 0; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .top .name { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .top .sp { flex: 1; }
+  #banner { padding: 6px 14px; font-size: 13px; display: none; }
+  #banner.on { display: block; }
+  #banner.dirty { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  #banner.warn { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+  #banner.done { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  #stage { flex: 1; position: relative; background: var(--stage); min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .help { padding: 6px 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
+  .side { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; display: flex; flex-direction: column; }
+  .side section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .side h3 { font-size: 13px; margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
+  .side h3 .muted { font-weight: 400; font-size: 12px; }
+  .bgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .bgrid button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 4px; font-size: 13px; }
+  .bgrid button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .feat { border: 2px solid var(--line); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; cursor: pointer; }
+  .feat.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--panel)); }
+  .feat.off { opacity: .55; }
+  .feat .h { display: flex; gap: 6px; align-items: center; }
+  .feat .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+  .feat .id { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .feat .desc { margin: 2px 0 4px 16px; }
+  .feat .n { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .feat .ed { border: 0; background: transparent; color: var(--muted); padding: 0 2px; }
+  .ex { display: flex; gap: 4px; margin-left: 16px; }
+  .ex img { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; background: var(--stage); }
+  .ex .none { font-size: 12px; color: var(--muted); }
+  .newf { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .newf input { grid-column: 1 / -1; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding: 10px 14px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--panel); }
+
+  /* 特征表 */
+  .wrap { padding: 12px 16px 60px; max-width: 1400px; }
+  table.stats { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-bottom: 18px; background: var(--panel); }
+  table.stats th, table.stats td { border: 1px solid var(--line); padding: 3px 10px; text-align: right; }
+  table.stats th:first-child, table.stats td:first-child { text-align: left; }
+  .bsec { margin-bottom: 22px; }
+  .bsec h2 { font-size: 15px; margin: 0 0 8px; }
+  .frow { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--c); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .frow.off { opacity: .6; }
+  .frow .h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .frow .h input[type=text] { flex: 1; min-width: 220px; }
+  .frow .exs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .frow .exs img { width: 84px; height: 84px; object-fit: cover; border-radius: 4px; background: var(--stage); cursor: pointer; }
+
+  #toast { position: fixed; right: 20px; bottom: 48px; background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; max-width: 60vw; }
+  #toast.show { opacity: .94; }
+</style>
+</head>
+<body class="mode-grid">
+
+<div class="nav" id="nav">
+  <div class="row">
+    <h1>品牌特征标注</h1>
+    <span class="tabs"><a href="#grid" id="tabGrid">卡片墙</a><a href="#table" id="tabTable">特征表</a></span>
+    <a href="/">车框审阅 →</a>
+    <span class="sum" id="sum"></span>
+  </div>
+</div>
+
+<section id="grid">
+  <div class="nav" style="top: var(--navh, 45px); z-index: 5">
+    <div class="row">
+      <span class="lab">进度</span><span class="seg" data-k="stage"><button data-v="">全部</button><button data-v="nobrand">未定品牌</button><button data-v="todo">待框特征</button><button data-v="done">已框完</button></span>
+      <span class="lab">品牌</span><select id="fBrand"></select>
+      <span class="lab">划分</span><span class="seg" data-k="split"><button data-v="">全部</button><button data-v="train">train</button><button data-v="val">val</button></span>
+      <input type="search" id="q" placeholder="编号">
+      <span class="lab">大小</span><input type="range" id="zoom" min="120" max="400" step="20" value="180">
+    </div>
+    <div class="row brandbar" id="brandbar"></div>
+    <div class="row hint">点卡片 = 选中（Shift 连选，<kbd>Esc</kbd> 清空）；按品牌键给「选中的卡片」定品牌，没选中时给「鼠标下的卡片」定。双击卡片或点右上角「框特征」进入编辑。<kbd>⌘Z</kbd> 撤销上一次定品牌。</div>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section id="table"><div class="wrap" id="tableBody"></div></section>
+
+<section id="editor">
+  <div class="left">
+    <div class="top">
+      <button class="btn" id="btnBack">← 卡片墙 <kbd>G</kbd></button>
+      <span class="name" id="name">—</span>
+      <span class="muted" id="meta"></span>
+      <span class="sp"></span>
+      <span class="muted" id="pos"></span>
+    </div>
+    <div id="banner"></div>
+    <div id="stage"><canvas id="cv"></canvas></div>
+    <div class="help">
+      先在右边选特征（<kbd>1</kbd>–<kbd>9</kbd>），再拖动画框 · 选中框后按数字键 / 点特征 = 改归那个特征 · 拖框内移动 · 拖四角改大小 ·
+      <kbd>Del</kbd> 删框 · <kbd>⌘Z</kbd> 撤销 · <kbd>Enter</kbd> 保存并记为框完、下一张 · <kbd>S</kbd> 保存 · <kbd>A</kbd>/<kbd>D</kbd> 上/下一张（改过会自动保存）· <kbd>H</kbd> 隐藏框 · <kbd>G</kbd> 回卡片墙
+    </div>
+  </div>
+  <aside class="side">
+    <section>
+      <h3>品牌 <span class="muted">改品牌会清掉已框的特征</span></h3>
+      <div class="bgrid" id="ebrands"></div>
+    </section>
+    <section>
+      <h3>特征 <span class="muted" id="fhint"></span></h3>
+      <div id="flist"></div>
+    </section>
+    <section id="newSec">
+      <h3>新建特征 <span class="muted">说明必填，写清楚是什么</span></h3>
+      <div class="newf">
+        <input type="text" id="nDesc" placeholder="例如：前脸车标，YADEA 字母">
+        <select id="nKind"></select>
+        <button class="btn" id="nAdd">新建</button>
+      </div>
+    </section>
+    <div class="actions">
+      <button class="btn" id="btnSave">保存 <kbd>S</kbd></button>
+      <button class="btn primary" id="btnNext">保存并下一张 <kbd>Enter</kbd></button>
+    </div>
+  </aside>
+</section>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem("brand." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem("brand." + k, JSON.stringify(v)); } catch (e) {} } };
+async function api(path, opt) {
+  const r = await fetch(path, opt);
+  if (!r.ok) { const t = await r.text(); let d = t; try { d = JSON.parse(t).detail; } catch (e) {} const err = new Error(d); err.status = r.status; throw err; }
+  return r.json();
+}
+const J = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+let tt; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2200); }
+
+const BRAND_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "o", "u"];
+const BRAND_COLORS = ["#2563eb", "#db2777", "#ea580c", "#0d9488", "#65a30d", "#7c3aed", "#0891b2", "#ca8a04", "#b91c1c", "#4f46e5", "#57534e", "#78716c"];
+const FEAT_COLORS = ["#22c55e", "#f97316", "#06b6d4", "#e11d48", "#a855f7", "#eab308", "#3b82f6", "#ec4899", "#14b8a6"];
+let S = { brands: [], noFeature: [], kinds: [], features: [], crops: [] }, byId = {};
+const bColor = (b) => BRAND_COLORS[S.brands.indexOf(b)] || "#999";
+const featById = (id) => S.features.find((f) => f.id === id);
+const brandFeats = (b) => S.features.filter((f) => f.brand === b);
+function fColor(id) { const f = featById(id); if (!f) return "#999"; return FEAT_COLORS[brandFeats(f.brand).indexOf(f) % FEAT_COLORS.length]; }
+const fShort = (id) => id.replace(/^.*_/, "");
+const exURL = (e) => `/api/brand/featimg/${e[0]}/${e[1]}.jpg?b=${e[2].join(",")}`;
+function canFeature(b) { return b && !S.noFeature.includes(b); }
+function stageOf(c) { return !c.brand ? "nobrand" : c.done ? "done" : "todo"; }
+
+async function refreshFeatures() { S.features = await api("/api/brand/features"); }
+function upsert(c) { const i = S.crops.findIndex((x) => x.id === c.id); if (i >= 0) S.crops[i] = c; byId[c.id] = c; }
+
+// ================= 卡片墙 =================
+let filt = store.get("filt", { stage: "nobrand", split: "", brand: "", q: "" }), lastId = store.get("last", "");
+let selected = new Set(), anchor = null, hovered = null, lastMouse = null, undoAssign = [];
+
+function matches(c) {
+  if (filt.stage && stageOf(c) !== filt.stage) return false;
+  if (filt.split && c.split !== filt.split) return false;
+  if (filt.brand && c.brand !== filt.brand) return false;
+  const q = filt.q.trim().toLowerCase();
+  return !q || c.id.toLowerCase().includes(q);
+}
+const visible = () => S.crops.filter(matches);
+
+function cardHTML(c) {
+  const boxes = c.features.map((fb) => { const [x, y, w, h] = fb.b;
+    return `<i style="border-color:${fColor(fb.f)};left:${(x - w / 2) * 100}%;top:${(y - h / 2) * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`; }).join("");
+  const brand = c.brand ? `<span class="tag b" style="background:${bColor(c.brand)}">${c.brand}</span>` : `<span class="tag">未定品牌</span>`;
+  const st = c.done ? `<span class="tag ok">✓ 框完</span>` : c.features.length ? `<span class="tag">${c.features.length} 个特征</span>` : "";
+  return `<div class="card${selected.has(c.id) ? " selected" : ""}${c.id === lastId ? " last" : ""}" data-id="${c.id}">
+    <div class="pic" style="aspect-ratio:${c.w}/${c.h}"><img loading="lazy" src="/crop/${c.id}.jpg?s=thumb" alt="">${boxes}<button class="open" data-open="1">框特征</button></div>
+    <div class="cap"><b>${c.id}</b>${brand}${st}${c.split === "val" ? '<span class="tag">val</span>' : ""}</div></div>`;
+}
+function renderBrandbar() {
+  const cnt = (b) => S.crops.filter((c) => c.brand === b).length;
+  $("brandbar").innerHTML = S.brands.map((b, i) => `<button data-b="${b}" style="border-left:4px solid ${bColor(b)}"><kbd>${BRAND_KEYS[i].toUpperCase()}</kbd>${b}<i>${cnt(b)}</i></button>`).join("")
+    + `<button data-b=""><kbd>X</kbd>清除品牌</button>`;
+}
+function renderSum() {
+  const n = (st) => S.crops.filter((c) => stageOf(c) === st).length;
+  $("sum").textContent = `共 ${S.crops.length} 辆车 · 未定品牌 ${n("nobrand")} · 待框特征 ${n("todo")} · 已框完 ${n("done")}` + (document.body.classList.contains("mode-grid") ? ` · 当前显示 ${visible().length}` : "");
+}
+function renderGrid() {
+  const vis = visible();
+  $("cards").innerHTML = vis.length ? vis.map(cardHTML).join("") : '<div class="empty">没有符合条件的车</div>';
+  document.querySelectorAll(".seg").forEach((s) => s.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === filt[s.dataset.k])));
+  $("fBrand").innerHTML = `<option value="">全部</option>` + S.brands.map((b) => `<option${b === filt.brand ? " selected" : ""}>${b}</option>`).join("");
+  $("q").value = filt.q;
+  renderBrandbar(); renderSum();
+}
+function refreshCards(ids) {   // 只更新改过的卡片，不在筛选里的直接去掉
+  for (const id of ids) {
+    const el = document.querySelector(`.card[data-id="${id}"]`); if (!el) continue;
+    if (matches(byId[id])) el.outerHTML = cardHTML(byId[id]); else { el.remove(); selected.delete(id); }
+  }
+  if (!document.querySelector(".card")) $("cards").innerHTML = '<div class="empty">没有符合条件的车</div>';
+  renderBrandbar(); renderSum();
+  if (lastMouse) { const el = document.elementFromPoint(lastMouse.x, lastMouse.y)?.closest(".card"); hovered = el ? el.dataset.id : null; }
+}
+function setSel(id, on) { on ? selected.add(id) : selected.delete(id); const el = document.querySelector(`.card[data-id="${id}"]`); if (el) el.classList.toggle("selected", on); }
+
+$("cards").addEventListener("click", (e) => {
+  const c = e.target.closest(".card"); if (!c) return;
+  const id = c.dataset.id;
+  if (e.target.dataset.open) { location.hash = "#e=" + id; return; }
+  if (e.shiftKey && anchor) {
+    const ids = visible().map((x) => x.id), a = ids.indexOf(anchor), b = ids.indexOf(id);
+    if (a >= 0 && b >= 0) for (let k = Math.min(a, b); k <= Math.max(a, b); k++) setSel(ids[k], true);
+  } else { setSel(id, !selected.has(id)); anchor = id; }
+});
+$("cards").addEventListener("dblclick", (e) => { const c = e.target.closest(".card"); if (c) location.hash = "#e=" + c.dataset.id; });
+$("cards").addEventListener("mouseover", (e) => { const c = e.target.closest(".card"); hovered = c ? c.dataset.id : null; });
+$("cards").addEventListener("mouseleave", () => { hovered = null; });
+window.addEventListener("mousemove", (e) => { lastMouse = { x: e.clientX, y: e.clientY }; }, { passive: true });
+$("brandbar").onclick = (e) => { const b = e.target.closest("button"); if (b) assign(b.dataset.b || null); };
+document.querySelectorAll(".seg").forEach((s) => s.onclick = (e) => {
+  if (e.target.dataset.v === undefined) return; filt[s.dataset.k] = e.target.dataset.v; store.set("filt", filt); renderGrid();
+});
+$("fBrand").onchange = () => { filt.brand = $("fBrand").value; store.set("filt", filt); renderGrid(); };
+$("q").oninput = () => { filt.q = $("q").value; store.set("filt", filt); renderGrid(); };
+$("zoom").oninput = () => { document.documentElement.style.setProperty("--card", $("zoom").value + "px"); store.set("zoom", $("zoom").value); };
+$("zoom").value = store.get("zoom", 180); $("zoom").oninput();
+
+async function assign(brand) {
+  const ids = selected.size ? [...selected] : hovered ? [hovered] : [];
+  if (!ids.length) { toast("先点选卡片，或把鼠标放在卡片上再按键"); return; }
+  const prev = ids.map((id) => ({ ...byId[id] }));
+  let res;
+  try { res = await api("/api/brand/assign", J("POST", { ids, brand, drop: false })); }
+  catch (e) {
+    if (e.status !== 409) { toast("没保存：" + e.message); return; }
+    const n = JSON.parse(e.message).conflict.length;
+    if (!confirm(`${n} 辆车已经框了别的品牌的特征，改成 ${brand || "未定"} 会删掉这些特征框。确定？`)) return;
+    res = await api("/api/brand/assign", J("POST", { ids, brand, drop: true }));
+  }
+  res.forEach(upsert); undoAssign.push(prev); if (undoAssign.length > 50) undoAssign.shift();
+  ids.forEach((id) => selected.delete(id));
+  refreshCards(ids);
+  await refreshFeatures();
+  toast(`${ids.length} 辆 → ${brand || "未定品牌"}`);
+}
+async function undoLast() {
+  const prev = undoAssign.pop(); if (!prev) { toast("没有可撤销的"); return; }
+  for (const c of prev) upsert(await api(`/api/brand/crops/${c.id}`, J("PUT", { brand: c.brand, features: c.features, done: c.done })));
+  await refreshFeatures();
+  renderGrid(); toast(`已撤销（${prev.length} 辆）`);
+}
+
+// ================= 特征表 =================
+function renderTable() {
+  const rows = S.brands.map((b) => {
+    const cs = S.crops.filter((c) => c.brand === b), fs = brandFeats(b);
+    return `<tr><td><span class="tag b" style="background:${bColor(b)}">${b}</span></td><td>${cs.filter((c) => c.split === "train").length}</td><td>${cs.filter((c) => c.split === "val").length}</td>
+      <td>${cs.filter((c) => c.done).length}</td><td>${fs.filter((f) => f.active).length}</td><td>${fs.reduce((s, f) => s + f.count, 0)}</td></tr>`;
+  }).join("");
+  const nb = S.crops.filter((c) => !c.brand).length;
+  let h = `<table class="stats"><tr><th>品牌</th><th>train 车数</th><th>val 车数</th><th>已框完</th><th>启用的特征</th><th>特征框</th></tr>${rows}
+    <tr><td class="muted">未定品牌</td><td colspan="5">${nb}</td></tr></table>`;
+  for (const b of S.brands) {
+    const fs = brandFeats(b);
+    if (!fs.length) continue;
+    h += `<div class="bsec"><h2><span class="tag b" style="background:${bColor(b)}">${b}</span> ${fs.filter((f) => f.active).length} 个启用</h2>`;
+    for (const f of fs) {
+      const others = fs.filter((g) => g.id !== f.id && g.active);
+      const status = f.merged_into ? `<span class="tag">已合并到 ${f.merged_into}</span>` : f.active ? "" : `<span class="tag">已停用</span>`;
+      h += `<div class="frow${f.active ? "" : " off"}" style="--c:${fColor(f.id)}" data-f="${f.id}">
+        <div class="h"><b>${f.id}</b>
+          <input type="text" value="${esc(f.desc)}" data-act="desc" title="说明，改完按回车或点别处保存">
+          <select data-act="kind">${S.kinds.map((k) => `<option${k === f.kind ? " selected" : ""}>${k}</option>`).join("")}</select>
+          <span class="muted">train ${f.train} · val ${f.val}</span> ${status}
+          ${f.merged_into ? "" : `<button class="btn" data-act="toggle">${f.active ? "停用" : "启用"}</button>`}
+          ${f.active && others.length ? `<select data-act="merge"><option value="">合并到…</option>${others.map((g) => `<option value="${g.id}">${g.id} ${esc(g.desc)}</option>`).join("")}</select>` : ""}
+          <span class="muted" style="font-size:12px">建于 ${f.created}</span>
+        </div>
+        <div class="exs">${f.examples.length ? f.examples.map((e) => `<img loading="lazy" src="${exURL(e)}" data-open="${e[0]}" title="${e[0]}">`).join("") : '<span class="muted">还没有标过</span>'}</div></div>`;
+    }
+    h += `</div>`;
+  }
+  if (!S.features.length) h += `<p class="muted">还没有特征。在卡片墙上定好品牌后，打开一辆车，在右边「新建特征」。</p>`;
+  $("tableBody").innerHTML = h;
+  renderSum();
+}
+$("tableBody").addEventListener("click", async (e) => {
+  if (e.target.dataset.open) { location.hash = "#e=" + e.target.dataset.open; return; }
+  const row = e.target.closest(".frow"); if (!row || e.target.dataset.act !== "toggle") return;
+  const f = featById(row.dataset.f);
+  if (f.active && f.count && !confirm(`${f.id} 已经有 ${f.count} 个框。停用后这些框保留在标注里，但导出训练集时会跳过。确定停用？`)) return;
+  try { S.features = await api(`/api/brand/features/${f.id}`, J("PATCH", { active: !f.active })); renderTable(); } catch (err) { toast(err.message); }
+});
+$("tableBody").addEventListener("change", async (e) => {
+  const row = e.target.closest(".frow"); if (!row) return;
+  const fid = row.dataset.f, act = e.target.dataset.act;
+  try {
+    if (act === "desc") { S.features = await api(`/api/brand/features/${fid}`, J("PATCH", { desc: e.target.value })); toast(`${fid} 说明已保存`); }
+    else if (act === "kind") { S.features = await api(`/api/brand/features/${fid}`, J("PATCH", { kind: e.target.value })); toast(`${fid} 类型已保存`); }
+    else if (act === "merge" && e.target.value) {
+      const into = e.target.value, f = featById(fid);
+      if (!confirm(`把 ${fid}（${f.desc}）的 ${f.count} 个框全部改归 ${into}，并停用 ${fid}？这一步不能在网页里撤销。`)) { e.target.value = ""; return; }
+      const r = await api(`/api/brand/features/${fid}/merge`, J("POST", { into }));
+      S.features = r.features; S.crops = (await api("/api/brand/state")).crops; S.crops.forEach((c) => byId[c.id] = c);
+      toast(`已合并：${r.moved} 个框改归 ${into}`);
+    }
+    renderTable();
+  } catch (err) { toast("没保存：" + err.message); renderTable(); }
+});
+$("tableBody").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset.act === "desc") e.target.blur(); });
+
+// ================= 编辑 =================
+const cv = $("cv"), ctx = cv.getContext("2d");
+let cur = null, img = null, brand = null, boxes = [], done = false, dirty = false, sel = -1, hidden = false, undo = [], curF = null;
+let view = { ox: 0, oy: 0, s: 1, w: 1, h: 1 }, drag = null, mouse = null;
+const HANDLE = 7, MIN_PX = 4;
+
+async function openCrop(id) {
+  if (cur && dirty && cur.id !== id && !(await save(false, false))) { location.hash = "#e=" + cur.id; return; }
+  const c = byId[id];
+  cur = c; brand = c.brand; boxes = c.features.map((fb) => ({ f: fb.f, b: fb.b.slice() })); done = c.done; dirty = false; sel = -1; undo = [];
+  lastId = id; store.set("last", id);
+  const act = brandFeats(brand).filter((f) => f.active);
+  if (!curF || !act.some((f) => f.id === curF)) curF = act[0]?.id || null;
+  img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = `/crop/${id}.jpg`; });
+  $("name").textContent = id;
+  $("meta").textContent = `${c.split} · 原图 ${c.src} 第 ${c.box} 个框 · ${c.w}×${c.h}`;
+  const vis = visible(), p = vis.findIndex((x) => x.id === id);
+  $("pos").textContent = p >= 0 ? `${p + 1} / ${vis.length}` : "（不在当前筛选里）";
+  layout(); renderSide(); updateUI();
+  const nx = vis[p + 1]; if (nx) { const pre = new Image(); pre.src = `/crop/${nx.id}.jpg`; }
+}
+function renderSide() {
+  $("ebrands").innerHTML = S.brands.map((b) => `<button data-b="${b}" class="${b === brand ? "on" : ""}">${b}</button>`).join("");
+  const can = canFeature(brand);
+  $("newSec").style.display = can ? "" : "none";
+  if (!brand) { $("fhint").textContent = ""; $("flist").innerHTML = '<p class="muted">先在上面选品牌。</p>'; return; }
+  if (!can) { $("fhint").textContent = ""; $("flist").innerHTML = `<p class="muted">${brand} 不框特征，直接 Enter 保存。</p>`; return; }
+  const inCrop = new Set(boxes.map((x) => x.f));
+  const fs = brandFeats(brand).filter((f) => f.active || inCrop.has(f.id));
+  let k = 0;
+  $("fhint").textContent = fs.length ? "点选 = 当前特征" : "";
+  $("flist").innerHTML = fs.length ? fs.map((f) => {
+    const key = f.active && k < 9 ? ++k : null;
+    const here = boxes.filter((x) => x.f === f.id).length;
+    const ex = f.examples.slice(0, 3).map((e) => `<img src="${exURL(e)}" alt="">`).join("") || '<span class="none">还没有样例</span>';
+    return `<div class="feat${f.id === curF ? " on" : ""}${f.active ? "" : " off"}" style="--c:${fColor(f.id)}" data-f="${f.id}" data-key="${key || ""}">
+      <div class="h">${key ? `<kbd>${key}</kbd>` : ""}<span class="dot"></span><span class="id">${fShort(f.id)}</span><span class="tag">${f.kind}</span>${f.active ? "" : '<span class="tag">已停用</span>'}
+        <span class="n">本图 ${here} · 共 ${f.count}</span><button class="ed" data-ed="1" title="改说明">✎</button></div>
+      <div class="desc">${esc(f.desc)}</div><div class="ex">${ex}</div></div>`;
+  }).join("") : `<p class="muted">${brand} 还没有特征，在下面新建。</p>`;
+}
+function setBrand(b) {
+  if (b === brand) return;
+  if (boxes.length && !confirm(`改成 ${b} 会删掉这张图里已框的 ${boxes.length} 个特征框。确定？`)) return;
+  snapshot(); brand = b; boxes = []; sel = -1;
+  const act = brandFeats(brand).filter((f) => f.active); curF = act[0]?.id || null;
+  touched(); renderSide();
+}
+function pickFeature(fid) {
+  const f = featById(fid); if (!f || !f.active) { toast("已停用的特征不能再用"); return; }
+  curF = fid;
+  if (sel >= 0 && boxes[sel].f !== fid) { snapshot(); boxes[sel].f = fid; touched(); }
+  renderSide(); draw();
+}
+$("ebrands").onclick = (e) => { const b = e.target.closest("button"); if (b) setBrand(b.dataset.b); };
+$("flist").onclick = async (e) => {
+  const row = e.target.closest(".feat"); if (!row) return;
+  if (e.target.dataset.ed) {
+    const f = featById(row.dataset.f), d = prompt(`${f.id} 的说明：`, f.desc);
+    if (d === null) return;
+    try { S.features = await api(`/api/brand/features/${f.id}`, J("PATCH", { desc: d })); renderSide(); draw(); } catch (err) { toast(err.message); }
+    return;
+  }
+  pickFeature(row.dataset.f);
+};
+$("nKind").innerHTML = '<option value="">类型…</option>';
+async function addFeature() {
+  const desc = $("nDesc").value.trim(), kind = $("nKind").value;
+  if (!desc) { toast("说明不能空着：写清楚这个特征是什么"); $("nDesc").focus(); return; }
+  if (!kind) { toast("选一个类型"); $("nKind").focus(); return; }
+  const dup = brandFeats(brand).find((f) => f.active && f.desc === desc);
+  if (dup && !confirm(`${dup.id} 的说明也是「${desc}」，确定再建一个？`)) return;
+  try {
+    S.features = await api("/api/brand/features", J("POST", { brand, desc, kind }));
+    const mine = brandFeats(brand); curF = mine[mine.length - 1].id;
+    $("nDesc").value = ""; $("nKind").value = ""; $("nDesc").blur();
+    toast(`已新建 ${curF}：${desc}`);
+    if (sel >= 0) { snapshot(); boxes[sel].f = curF; touched(); }
+    renderSide(); draw();
+  } catch (err) { toast(err.message); }
+}
+$("nAdd").onclick = addFeature;
+$("nDesc").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addFeature(); } e.stopPropagation(); });
+
+async function save(next, markDone) {
+  if (!cur) return false;
+  if (markDone && !brand) { toast("先定品牌"); return false; }
+  const body = { brand, features: boxes, done: markDone ? true : done };
+  try {
+    const c = await api(`/api/brand/crops/${cur.id}`, J("PUT", body));
+    upsert(c); cur = c; done = c.done; dirty = false; boxes = c.features.map((fb) => ({ f: fb.f, b: fb.b.slice() }));
+    await refreshFeatures();
+    toast(`已保存 ${cur.id}（${brand || "未定品牌"}，${boxes.length} 个特征框${done ? "，已框完" : ""}）`);
+    renderSide(); updateUI();
+  } catch (err) { toast("没保存：" + err.message); return false; }
+  if (next) step(1);
+  return true;
+}
+function step(k) {
+  const vis = visible(); if (!vis.length) { toast("当前筛选里没有别的车了"); return; }
+  const p = vis.findIndex((x) => x.id === cur.id);
+  const j = p === -1 ? 0 : Math.min(vis.length - 1, Math.max(0, p + k));
+  if (vis[j].id !== cur.id) location.hash = "#e=" + vis[j].id; else toast(k > 0 ? "已经是最后一张" : "已经是第一张");
+}
+async function back() { if (dirty && !(await save(false, false))) return; location.hash = "#grid"; }
+
+function updateUI() {
+  const b = $("banner"); let cls = "", msg = "";
+  if (dirty) { cls = "dirty"; msg = "有改动还没保存：翻页或回卡片墙时会自动保存（不会记成框完）；Enter 保存并记为框完。"; }
+  else if (!brand) { cls = "warn"; msg = "还没定品牌：先在右边选品牌。"; }
+  else if (done) { cls = "done"; msg = `✓ 已框完（${boxes.length} 个特征框）。`; }
+  else if (canFeature(brand)) { cls = "warn"; msg = "还没记为框完：框好特征后按 Enter；这辆车看不到任何特征也直接按 Enter。"; }
+  b.className = cls ? "on " + cls : ""; b.textContent = msg;
+  draw();
+}
+
+function layout() {
+  const r = $("stage").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (img) {
+    const pad = 20, s = Math.min((r.width - 2 * pad) / img.width, (r.height - 2 * pad) / img.height);
+    view = { s, w: img.width * s, h: img.height * s, ox: (r.width - img.width * s) / 2, oy: (r.height - img.height * s) / 2 };
+  }
+  draw();
+}
+const toPx = (b) => [view.ox + (b[0] - b[2] / 2) * view.w, view.oy + (b[1] - b[3] / 2) * view.h, view.ox + (b[0] + b[2] / 2) * view.w, view.oy + (b[1] + b[3] / 2) * view.h];
+function fromPx(x1, y1, x2, y2) {
+  const cl = (v) => Math.min(1, Math.max(0, v));
+  const a = cl((Math.min(x1, x2) - view.ox) / view.w), b = cl((Math.min(y1, y2) - view.oy) / view.h);
+  const c = cl((Math.max(x1, x2) - view.ox) / view.w), d = cl((Math.max(y1, y2) - view.oy) / view.h);
+  return [(a + c) / 2, (b + d) / 2, c - a, d - b];
+}
+const inImage = (x, y) => x >= view.ox && x <= view.ox + view.w && y >= view.oy && y <= view.oy + view.h;
+
+function label(text, x, y, color) {
+  ctx.font = "12px -apple-system, 'PingFang SC', sans-serif";
+  const tw = ctx.measureText(text).width + 8;
+  ctx.fillStyle = color; ctx.fillRect(x, y, tw, 17); ctx.fillStyle = "#fff"; ctx.fillText(text, x + 4, y + 13);
+}
+function draw() {
+  const r = $("stage").getBoundingClientRect();
+  ctx.clearRect(0, 0, r.width, r.height);
+  if (!img || !cur) return;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, view.ox, view.oy, view.w, view.h);
+  let hov = -1;
+  if (!hidden) {
+    boxes.forEach((bx, i) => {
+      const [x1, y1, x2, y2] = toPx(bx.b), color = fColor(bx.f), f = featById(bx.f);
+      ctx.lineWidth = i === sel ? 3 : 2; ctx.setLineDash(f && !f.active ? [5, 4] : []);
+      ctx.strokeStyle = color; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1); ctx.setLineDash([]);
+      if (i === sel) {
+        ctx.fillStyle = color + "26"; ctx.fillRect(x1, y1, x2 - x1, y2 - y1); ctx.fillStyle = "#fff";
+        for (const [hx, hy] of [[x1, y1], [x2, y1], [x1, y2], [x2, y2]]) { ctx.fillRect(hx - HANDLE / 2, hy - HANDLE / 2, HANDLE, HANDLE); ctx.strokeRect(hx - HANDLE / 2, hy - HANDLE / 2, HANDLE, HANDLE); }
+      }
+      label(fShort(bx.f), x1, Math.max(view.oy, y1 - 17), color);
+      if (mouse && !drag && mouse.x >= x1 && mouse.x <= x2 && mouse.y >= y1 && mouse.y <= y2) hov = i;
+    });
+  }
+  if (drag && drag.mode === "new") { ctx.setLineDash([4, 3]); ctx.strokeStyle = curF ? fColor(curF) : "#fff"; ctx.lineWidth = 2; ctx.strokeRect(drag.x0, drag.y0, drag.x - drag.x0, drag.y - drag.y0); ctx.setLineDash([]); }
+  if (mouse && !drag && inImage(mouse.x, mouse.y)) {
+    ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.moveTo(view.ox, mouse.y); ctx.lineTo(view.ox + view.w, mouse.y); ctx.moveTo(mouse.x, view.oy); ctx.lineTo(mouse.x, view.oy + view.h); ctx.stroke();
+  }
+  if (hov >= 0) {   // 鼠标下的框：显示完整 ID 和说明
+    const f = featById(boxes[hov].f), t = f ? `${f.id} · ${f.desc}` : boxes[hov].f;
+    ctx.font = "13px -apple-system, 'PingFang SC', sans-serif";
+    const tw = ctx.measureText(t).width + 12, x = Math.min(mouse.x + 14, r.width - tw - 4), y = Math.min(mouse.y + 18, r.height - 26);
+    ctx.fillStyle = "rgba(0,0,0,.82)"; ctx.fillRect(x, y, tw, 22); ctx.fillStyle = "#fff"; ctx.fillText(t, x + 6, y + 15);
+  }
+}
+function hit(x, y) {
+  if (sel >= 0) {
+    const [x1, y1, x2, y2] = toPx(boxes[sel].b), cs = [[x1, y1], [x2, y1], [x1, y2], [x2, y2]];
+    for (let k = 0; k < 4; k++) if (Math.abs(x - cs[k][0]) <= HANDLE && Math.abs(y - cs[k][1]) <= HANDLE) return { i: sel, corner: k };
+  }
+  let best = -1, area = Infinity;
+  boxes.forEach((bx, i) => { const [x1, y1, x2, y2] = toPx(bx.b); if (x >= x1 && x <= x2 && y >= y1 && y <= y2 && (x2 - x1) * (y2 - y1) < area) { best = i; area = (x2 - x1) * (y2 - y1); } });
+  return best >= 0 ? { i: best, corner: -1 } : null;
+}
+const dump = () => JSON.stringify({ brand, boxes });
+function snapshot() { undo.push(dump()); if (undo.length > 100) undo.shift(); }
+function touched() { dirty = true; updateUI(); }
+const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+cv.addEventListener("mousedown", (e) => {
+  if (!img || e.button !== 0) return;
+  const p = pos(e), h = hidden ? null : hit(p.x, p.y);
+  if (h && h.corner >= 0) {
+    const [x1, y1, x2, y2] = toPx(boxes[h.i].b), f = [[x2, y2], [x1, y2], [x2, y1], [x1, y1]][h.corner];
+    drag = { mode: "resize", i: h.i, fx: f[0], fy: f[1], before: dump() };
+  } else if (h) { sel = h.i; drag = { mode: "move", i: h.i, x0: p.x, y0: p.y, orig: boxes[h.i].b.slice(), before: dump() }; renderSide(); }
+  else if (inImage(p.x, p.y)) {
+    sel = -1;
+    if (!canFeature(brand)) toast(brand ? `${brand} 不框特征` : "先在右边选品牌");
+    else if (!curF) toast("先在右边新建或选一个特征，再画框");
+    else drag = { mode: "new", x0: p.x, y0: p.y, x: p.x, y: p.y };
+  } else sel = -1;
+  draw();
+});
+window.addEventListener("mousemove", (e) => {
+  if (!img || !document.body.classList.contains("mode-edit")) return;
+  const p = pos(e); mouse = p;
+  if (!drag) {
+    const h = hidden ? null : hit(p.x, p.y);
+    cv.style.cursor = h ? (h.corner === 0 || h.corner === 3 ? "nwse-resize" : h.corner > 0 ? "nesw-resize" : "move") : inImage(p.x, p.y) ? "crosshair" : "default";
+    draw(); return;
+  }
+  const cx = Math.min(view.ox + view.w, Math.max(view.ox, p.x)), cy = Math.min(view.oy + view.h, Math.max(view.oy, p.y));
+  if (drag.mode === "new") { drag.x = cx; drag.y = cy; }
+  else if (drag.mode === "resize") { boxes[drag.i].b = fromPx(drag.fx, drag.fy, cx, cy); drag.moved = true; }
+  else {
+    const o = drag.orig, dx = (p.x - drag.x0) / view.w, dy = (p.y - drag.y0) / view.h;
+    boxes[drag.i].b = [Math.min(1 - o[2] / 2, Math.max(o[2] / 2, o[0] + dx)), Math.min(1 - o[3] / 2, Math.max(o[3] / 2, o[1] + dy)), o[2], o[3]];
+    drag.moved = drag.moved || Math.abs(p.x - drag.x0) + Math.abs(p.y - drag.y0) > 2;
+  }
+  draw();
+});
+window.addEventListener("mouseup", () => {
+  if (!drag) return;
+  if (drag.mode === "new") {
+    if (Math.abs(drag.x - drag.x0) >= MIN_PX && Math.abs(drag.y - drag.y0) >= MIN_PX) {
+      snapshot(); boxes.push({ f: curF, b: fromPx(drag.x0, drag.y0, drag.x, drag.y) }); sel = boxes.length - 1; drag = null; touched(); renderSide(); return;
+    }
+  } else if (drag.moved) { undo.push(drag.before); drag = null; touched(); return; }
+  drag = null; draw();
+});
+cv.addEventListener("mouseleave", () => { mouse = null; draw(); });
+
+window.addEventListener("keydown", async (e) => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  const k = e.key.toLowerCase(), mode = document.body.className;
+  if (mode === "mode-grid") {
+    if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); await undoLast(); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const i = BRAND_KEYS.indexOf(k);
+    if (i >= 0 && i < S.brands.length) { e.preventDefault(); await assign(S.brands[i]); }
+    else if (k === "x") { e.preventDefault(); await assign(null); }
+    else if (k === "escape") { [...selected].forEach((id) => setSel(id, false)); }
+    return;
+  }
+  if (mode !== "mode-edit") return;
+  if ((e.metaKey || e.ctrlKey) && k === "z") {
+    e.preventDefault();
+    if (undo.length) { const s = JSON.parse(undo.pop()); brand = s.brand; boxes = s.boxes; sel = -1; touched(); renderSide(); }
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[1-9]$/.test(k)) { const row = document.querySelector(`.feat[data-key="${k}"]`); if (row) pickFeature(row.dataset.f); }
+  else if (k === "delete" || k === "backspace") { e.preventDefault(); if (sel >= 0) { snapshot(); boxes.splice(sel, 1); sel = -1; touched(); renderSide(); } }
+  else if (k === "escape") { drag = null; sel = -1; draw(); }
+  else if (k === "enter") { e.preventDefault(); await save(true, true); }
+  else if (k === "s") { e.preventDefault(); await save(false, true); }
+  else if (k === "d" || k === "arrowright") { e.preventDefault(); if (dirty && !(await save(false, false))) return; step(1); }
+  else if (k === "a" || k === "arrowleft") { e.preventDefault(); if (dirty && !(await save(false, false))) return; step(-1); }
+  else if (k === "h") { hidden = !hidden; draw(); }
+  else if (k === "g") await back();
+});
+$("btnSave").onclick = () => save(false, true);
+$("btnNext").onclick = () => save(true, true);
+$("btnBack").onclick = () => back();
+window.addEventListener("resize", () => { if (document.body.classList.contains("mode-edit")) layout(); });
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ================= 路由 =================
+async function route() {
+  const m = location.hash.match(/^#e=((?:ebike|extra)_\d{4}_b\d+)$/);
+  if (m && byId[m[1]]) { document.body.className = "mode-edit"; $("nav").style.display = "none"; await openCrop(m[1]); return; }
+  if (cur && dirty && !(await save(false, false))) { location.hash = "#e=" + cur.id; return; }
+  $("nav").style.display = "";
+  document.documentElement.style.setProperty("--navh", $("nav").offsetHeight + "px");
+  const table = location.hash === "#table";
+  document.body.className = table ? "mode-table" : "mode-grid";
+  $("tabGrid").classList.toggle("on", !table); $("tabTable").classList.toggle("on", table);
+  if (table) { await refreshFeatures(); renderTable(); }
+  else { renderGrid(); const c = document.querySelector(`.card[data-id="${lastId}"]`); if (c) c.scrollIntoView({ block: "center" }); }
+}
+window.addEventListener("hashchange", route);
+(async () => {
+  S = await api("/api/brand/state"); S.crops.forEach((c) => byId[c.id] = c);
+  $("nKind").innerHTML = '<option value="">类型…</option>' + S.kinds.map((k) => `<option>${k}</option>`).join("");
+  route();
+})();
+</script>
+</body>
+</html>
