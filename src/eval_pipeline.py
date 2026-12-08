@@ -17,7 +17,6 @@ import argparse
 import json
 import platform
 import sys
-import time
 from collections import Counter
 from pathlib import Path
 
@@ -56,13 +55,15 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--det-conf", type=float, default=0.05)
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--backend", default="auto", choices=["auto", "openvino", "onnx", "pt"],
+                    help="模型格式：auto = OpenVINO > ONNX > PyTorch")
     args = ap.parse_args()
     out = ROOT / args.out
     if out.exists():
         sys.exit(f"{out} 已存在（旧结果不覆盖）")
 
     gt = ground_truth()
-    pipe = Pipeline(ROOT / args.model, device=args.device)
+    pipe = Pipeline(ROOT / args.model, device=args.device, backend=args.backend)
     first = next(iter(gt))
     for _ in range(3):  # 预热
         pipe(first, det_conf=args.det_conf)
@@ -111,7 +112,8 @@ def main() -> None:
     tsum = {k: round(float(np.mean([t[k] for t in times])) * 1000, 1) for k in ("读图", "模型A", "裁剪与模型B", "合计")}
     brand_ok = sum(n for (a, b), n in matched.items() if a == b)
     res = {
-        "设置": {"模型目录": args.model, "模型A置信度阈值": args.det_conf, "投票阈值": 0.25, "设备": args.device,
+        "设置": {"模型目录": args.model, "模型文件": {k: [p.name for p in v] for k, v in pipe.model_files.items()},
+                 "模型A置信度阈值": args.det_conf, "投票阈值": 0.25, "设备": args.device,
                  "imgsz": 640, "val 原图": len(gt), "val 车框": int(len(tc)),
                  "机器": f"{platform.machine()} {platform.processor() or ''} {platform.platform()}",
                  "PyTorch": torch.__version__, "Ultralytics": ultralytics.__version__,

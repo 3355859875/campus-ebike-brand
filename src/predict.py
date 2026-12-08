@@ -1,9 +1,10 @@
 """课程要求的接口：对一个目录里的图片框出电瓶车并给出品牌，每张图输出一个 Pascal VOC xml（labelImg 格式）。
 
-  python3 src/predict.py -dir <图片目录> -model <模型目录> -out <输出目录> [-conf 0.25] [-device cpu]
+  python3 src/predict.py -dir <图片目录> -model <模型目录> -out <输出目录> [-conf 0.25] [-device cpu] [-backend auto]
 
 <模型目录> 里放两个模型：detect（模型 A，框车）和 brand（模型 B，品牌特征），
-每个可以是 OpenVINO 目录（detect_openvino_model/）、ONNX（detect.onnx）或 PyTorch（detect.pt），按这个顺序优先。
+每个可以是 OpenVINO 目录（detect_openvino_model/）、ONNX（detect.onnx）或 PyTorch（detect.pt），按这个顺序优先；
+也可以是多个种子的集成（detect-s0_openvino_model/、detect-s1_openvino_model/……），见 src/pipeline.py。
 xml 里 <name> 是品牌（YADEA、AIMA、TAILG、NineBot、Luyuan、NIU、XDAO、SUNRA、JINJIAN、LIMA、Other、Unknown），
 另外多写一个 <score>（labelImg 会忽略它，算 mAP 时可以用）。
 """
@@ -51,6 +52,8 @@ def main() -> None:
     ap.add_argument("-out", required=True, help="输出 xml 的目录")
     ap.add_argument("-conf", type=float, default=0.25, help="模型 A 的框置信度阈值")
     ap.add_argument("-device", default=None, help="cpu / 0 / mps，默认自动")
+    ap.add_argument("-backend", default="auto", choices=["auto", "openvino", "onnx", "pt"],
+                    help="模型格式，默认按 OpenVINO > ONNX > PyTorch 自动选")
     args = ap.parse_args()
 
     src, out = Path(args.dir), Path(args.out)
@@ -58,7 +61,7 @@ def main() -> None:
     if not imgs:
         sys.exit(f"{src} 里没有图片")
     out.mkdir(parents=True, exist_ok=True)
-    pipe = Pipeline(args.model, device=args.device)
+    pipe = Pipeline(args.model, device=args.device, backend=args.backend)
 
     t0, n_obj = time.perf_counter(), 0
     for p in imgs:
