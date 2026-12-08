@@ -1,0 +1,17 @@
+# 模型 B（品牌特征检测，在裁剪图上训练）的数据增强参数。20261208 定，以 src/augment.yaml（模型 A）为底，改了 3 处（hsv_s、fliplr、mixup）：
+# 用法：python src/train.py --data data_brand/yolo/data.yaml --cfg src/augment_brand.yaml ...
+
+hsv_h: 0.015
+hsv_s: 0.5        # A 用 0.7 → 0.5：品牌特征里颜色是有用的线索（车标配色），扰动弱一点
+hsv_v: 0.4
+degrees: 0.0
+translate: 0.1
+scale: 0.5
+shear: 0.0
+perspective: 0.0
+fliplr: 0.0       # A 用 0.5 → 0：车标、车身字样左右翻转后就成了镜像字，不是真实会出现的样子
+flipud: 0.0
+mosaic: 1.0
+mixup: 0.0        # A 用 0.05 → 0：两辆不同品牌的车叠在一起，特征会互相干扰
+cutmix: 0.0
+close_mosaic: 10

@@ -1,0 +1,32 @@
+# 模型 B 的训练 / 增强参数 v1（20261208 定）。用 Ultralytics 自带的在线增强管线，不做离线增强。
+# 用法：python src/train.py --name <名字> --model weights/yolo26n.pt --data data_brand/yolo/data.yaml \
+#         --cfg src/augment_brand_v1.yaml --epochs 200 --patience 40 --seed 42
+# epochs / patience / seed / batch / imgsz 由 train.py 的命令行参数传（会覆盖这里），其余都写在这里。
+
+# Geometric augmentation
+degrees: 5.0
+translate: 0.1
+scale: 0.4
+shear: 1.0
+perspective: 0.0003
+
+# Flip
+fliplr: 0.5
+flipud: 0.0
+
+# Color augmentation
+hsv_h: 0.008
+hsv_s: 0.4
+hsv_v: 0.3
+
+# Image combination
+mosaic: 0.7
+mixup: 0.03
+cutmix: 0.0
+copy_paste: 0.0
+close_mosaic: 15
+
+# Training
+optimizer: AdamW
+lr0: 0.001
+weight_decay: 0.0005
