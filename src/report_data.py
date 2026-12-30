@@ -1,6 +1,6 @@
 """为报告补算画图用的数据（本机 CPU），输出到 --out 目录（旧目录不覆盖）。
 
-  ~/.local/bin/uv run python src/report_data.py --out 结果/报告图数据_20261208
+  ~/.local/bin/uv run python src/report_data.py --out 结果/方法一/报告图数据_20261208
 
 val_<训练名>.json   该训练的 best.pt 在 val 上重新评估：整体 P/R/mAP、每类 AP、PR / F1 / P / R 曲线（降采样到 101 点）
                     （训练机 GPU 上评估过一次，数字以那次为准；这里在 CPU 上重算是为了拿到曲线和每类 AP，差别在千分位）
@@ -29,7 +29,7 @@ FINAL_B = "brandB_yolo26n_aug_v1"
 
 
 def val_run(run: str, data: Path, tmp: Path) -> dict:
-    m = YOLO(str(ROOT / "结果" / f"训练_{run}" / "weights" / "best.pt"))
+    m = YOLO(str(ROOT / "结果" / f"训练/训练_{run}" / "weights" / "best.pt"))
     r = m.val(data=str(data), imgsz=640, batch=16, device="cpu", plots=False, verbose=False,
               project=str(tmp), name=run, exist_ok=True)
     idx = np.linspace(0, 999, 101).astype(int)
@@ -50,10 +50,10 @@ def val_run(run: str, data: Path, tmp: Path) -> dict:
 
 
 def vehicles(out: Path) -> None:
-    ann = json.loads((ROOT / "data_brand" / "标注.json").read_text())["crops"]
-    m = YOLO(str(ROOT / "结果" / f"训练_{FINAL_B}" / "weights" / "best.pt"))
+    ann = json.loads((ROOT / "data/own_brand" / "标注.json").read_text())["crops"]
+    m = YOLO(str(ROOT / "结果" / f"训练/训练_{FINAL_B}" / "weights" / "best.pt"))
     rows = []
-    for p in sorted((ROOT / "data_brand" / "crops" / "val").glob("*.jpg")):
+    for p in sorted((ROOT / "data/own_brand" / "crops" / "val").glob("*.jpg")):
         res = m.predict(str(p), imgsz=640, conf=0.10, device="cpu", verbose=False)[0]
         names = [res.names[int(c)] for c in res.boxes.cls]
         conf = res.boxes.conf.tolist()
@@ -69,7 +69,7 @@ def vehicles(out: Path) -> None:
 
 def speed(out: Path) -> None:
     pipe = Pipeline(ROOT / "weights" / "final", device="cpu")
-    imgs = sorted((ROOT / "data" / "images" / "val").glob("*.jpg"))
+    imgs = sorted((ROOT / "data" / "own" / "images" / "val").glob("*.jpg"))
     for p in imgs[:3]:
         pipe(p)
     rows = []
@@ -91,9 +91,9 @@ def main() -> None:
     tmp = out / "_ultralytics_val"
     t0 = time.time()
     for run in RUNS_A:
-        (out / f"val_{run}.json").write_text(json.dumps(val_run(run, ROOT / "data" / "data.yaml", tmp), ensure_ascii=False))
+        (out / f"val_{run}.json").write_text(json.dumps(val_run(run, ROOT / "data" / "own" / "data.yaml", tmp), ensure_ascii=False))
     for run in RUNS_B:
-        (out / f"val_{run}.json").write_text(json.dumps(val_run(run, ROOT / "data_brand" / "yolo" / "data.yaml", tmp),
+        (out / f"val_{run}.json").write_text(json.dumps(val_run(run, ROOT / "data/own_brand" / "yolo" / "data.yaml", tmp),
                                                         ensure_ascii=False))
     vehicles(out)
     speed(out)

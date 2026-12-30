@@ -1,11 +1,11 @@
 """把几台机器上 src/bench.py 的测速结果放在一起比较：汇总表（Markdown + JSON）和报告用的对比图。
 
   ~/.local/bin/uv run python src/bench_compare.py \\
-      --run "Apple M4|CPU|结果/测速_AppleM4_20261208/bench_Apple_M4_20261208_214049.json" \\
-      --run "Apple M4|CPU|结果/测速_AppleM4_20261208/bench_Apple_M4_20261208_232404.json" \\
-      --run "Intel i5-14600KF|CPU|结果/测速_i5-14600KF_20261208/bench_Intel_R_Core_TM_i5-14600KF_20261208_231400.json" \\
-      --run "RTX 4090|GPU|结果/测速_RTX4090_20261208/bench_NVIDIA_GeForce_RTX_4090_20261208_232440.json" \\
-      --gpu-micro 结果/测速_RTX4090_20261208/gpu_micro.json --out 结果/测速对比_20261208
+      --run "Apple M4|CPU|结果/测速/测速_AppleM4_20261208/bench_Apple_M4_20261208_214049.json" \\
+      --run "Apple M4|CPU|结果/测速/测速_AppleM4_20261208/bench_Apple_M4_20261208_232404.json" \\
+      --run "Intel i5-14600KF|CPU|结果/测速/测速_i5-14600KF_20261208/bench_Intel_R_Core_TM_i5-14600KF_20261208_231400.json" \\
+      --run "RTX 4090|GPU|结果/测速/测速_RTX4090_20261208/bench_NVIDIA_GeForce_RTX_4090_20261208_232440.json" \\
+      --gpu-micro 结果/测速/测速_RTX4090_20261208/gpu_micro.json --out 结果/测速/测速对比_20261208
 
 --run 写成「设备名|CPU 或 GPU|结果 json」。同一设备给了多个文件时，同一方案以先给的为准，后面的只补缺的方案。
 图存到 report/图/速度对比.svg/.pdf，配色和其他报告图一致（读图 = 灰、模型 A = 蓝、裁剪 + 模型 B = 橙）。
@@ -179,7 +179,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="多台机器的测速对比")
     ap.add_argument("--run", action="append", required=True, help="设备名|CPU 或 GPU|bench 结果 json")
     ap.add_argument("--gpu-micro", help="src/gpu_micro.py 的输出")
-    ap.add_argument("--images", default="data/images/val")
+    ap.add_argument("--images", default="data/own/images/val")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     setup()

@@ -122,7 +122,7 @@ if __name__ == "__main__":
     ap.add_argument("path")
     ap.add_argument("--size", type=int, default=512)
     ap.add_argument("--batch", type=int, default=32)
-    ap.add_argument("--data", default="data_merged")
+    ap.add_argument("--data", default="data/merged")
     ap.add_argument("--out", default=".")
     ap.add_argument("--fix")
     a = ap.parse_args()

@@ -1,4 +1,4 @@
-"""自动清洗标注（不用人看），输出清单 结果/数据清洗-20261230/清洗清单.csv，再由 build_merged.py --clean 用它重建数据。
+"""自动清洗标注（不用人看），输出清单 结果/数据/数据清洗-20261230/清洗清单.csv，再由 build_merged.py --clean 用它重建数据。
 
   python src/clean_labels.py <交叉验证结果目录>
 
@@ -50,7 +50,7 @@ def main() -> None:
     for f in sorted(cv.glob("det-*.json")):
         det.update(json.loads(f.read_text()))
     assert runs and set(runs.values()) == {5}, f"折数不全：{runs}"
-    crops = json.loads((ROOT / "data_brand/标注.json").read_text())["crops"]
+    crops = json.loads((ROOT / "data/own_brand/标注.json").read_text())["crops"]
     # 顺序和 build_merged.py 一致：老师训练集在前，自己的 train、val 在后；t0012_0 = 第 12 张图的第 0 辆车
     L = [x for x in listing() if x[0] == "老师训练"]
     own = [x for x in listing() if x[0] == "自己"]

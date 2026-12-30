@@ -7,7 +7,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | `label_tool/` | 本地标注网页（FastAPI + 原生 HTML/JS）。`/` 车框审阅，`/brand` 品牌特征标注 |
-| `make_crops.py` | 按车框裁出单辆车（外扩 10%，长边 ≤ 1280），生成 `data_brand/crops/` 和裁剪清单 |
+| `make_crops.py` | 按车框裁出单辆车（外扩 10%，长边 ≤ 1280），生成 `data/own_brand/crops/` 和裁剪清单 |
 | `export_brand.py` | 品牌特征标注 → 模型 B 的 YOLO 训练集（Unknown 当背景图，少于 3 框的特征不作为类别） |
 | `export_voc.py` | 标注 → Pascal VOC xml（交作业用的标注格式） |
 
@@ -25,8 +25,9 @@ uv run python src/export_brand.py
 | `plot_training.py` | 训练曲线和 `训练记录.md` |
 | `augment.yaml` | 模型 A 的训练 / 增强参数 |
 | `augment_brand_v1.yaml` | 模型 B 的训练 / 增强参数（采用） |
-| `build_merged.py` | 合并老师训练集和自己的标注：去重、剔除和考卷同图的，输出 `data_merged/`（找车 + 品牌两套） |
+| `build_merged.py` | 合并老师训练集和自己的标注：去重、剔除和考卷同图的，输出 `data/merged/`（找车 + 品牌两套） |
 | `eda.py` | 数据体检：坏文件、框异常、重复图、同一张图的标注是否一致、类别分布 → `体检.json`、`重复图.csv` |
+| `inventory.py` | 数据总清单：每张原图一行（来源、车数、品牌、用途、清洗、md5）→ `data/清单.csv` |
 | `dedupe.py` | 重复图判定：指纹粗筛 + 彩色缩略图确认（只用指纹会把白底商品图误判成同一张） |
 | `cv_labels.py` | 五折交叉验证（GPU）：每张图由没见过它的模型预测，用来找可疑标注、比较清洗前后 |
 | `clean_labels.py` | 按交叉验证、重复图、文件名自动清洗标注 → `清洗清单.csv`、`补框.json`；`build_merged.py --clean` 套用 |
@@ -42,7 +43,7 @@ uv run python src/export_brand.py
 
 ```bash
 uv run python src/train.py --name det_s0 --seed 0      # 模型 A（默认数据和参数就是模型 A 的）
-uv run python src/train.py --name brand_s0 --model weights/yolo26n.pt --data data_brand/yolo/data.yaml \
+uv run python src/train.py --name brand_s0 --model weights/yolo26n.pt --data data/own_brand/yolo/data.yaml \
     --cfg src/augment_brand_v1.yaml --epochs 200 --patience 40 --seed 0
 uv run python src/plot_training.py <训练结果目录>
 ```
@@ -93,7 +94,7 @@ uv run python src/export_openvino.py weights/whole
 uv run --with "nncf>=2.14" python src/export_openvino.py weights/whole --int8
 uv run python src/bench.py --limit 20                  # 本机测速
 uv run python src/make_bench_kit.py                    # → dist/ebike_bench.zip
-uv run python src/bench_compare.py --run "设备名|CPU|<bench 结果 json>" ... --out 结果/测速对比_<日期>
+uv run python src/bench_compare.py --run "设备名|CPU|<bench 结果 json>" ... --out 结果/测速/测速对比_<日期>
 ```
 
 ## 5. 评估、报告与展示
@@ -110,7 +111,7 @@ uv run python src/bench_compare.py --run "设备名|CPU|<bench 结果 json>" ...
 | `demo/` | 展示 Demo：`server.py`（FastAPI，`/api/predict` 返回每一步的中间结果）+ `static/`（原生网页） |
 
 ```bash
-uv run python src/eval_pipeline.py --model weights/final --out 结果/流水线评估_<日期> [--backend openvino]
-uv run python src/eval_seeds.py --out 结果/多种子评估_<日期>
+uv run python src/eval_pipeline.py --model weights/final --out 结果/方法一/流水线评估_<日期> [--backend openvino]
+uv run python src/eval_seeds.py --out 结果/训练/多种子评估_<日期>
 uv run python src/demo/server.py                      # http://127.0.0.1:8770
 ```

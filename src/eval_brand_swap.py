@@ -2,7 +2,7 @@
 
   python src/eval_brand_swap.py <新 cls-s*.pt 所在目录> <结果输出目录>
 
-读旧版的 结果/方法二-合并数据-20261230/逐框概率.json（框、分数、旧模型概率），补上新模型的概率（记作 kd-s0/1/2），
+读旧版的 结果/方法二/方法二-合并数据-20261230/逐框概率.json（框、分数、旧模型概率），补上新模型的概率（记作 kd-s0/1/2），
 写 逐框概率.json、验证集成绩.json（格式同旧版），并对考卷照片重复抽样，给出新旧之差的 95% 区间。
 """
 
@@ -23,8 +23,8 @@ from pipeline_whole import square_crop
 from predict_txt import read_classes
 
 ROOT = Path(__file__).resolve().parents[1]
-OLD = ROOT / "结果/方法二-合并数据-20261230"
-N = list(read_classes(ROOT / "test_images/classes.txt"))
+OLD = ROOT / "结果/方法二/方法二-合并数据-20261230"
+N = list(read_classes(ROOT / "data/test/classes.txt"))
 V2, V3 = ["m-s-s0", "m-s-s1", "m-s-s2"], ["kd-s0", "kd-s1", "kd-s2"]
 
 
@@ -37,7 +37,7 @@ def predict(models_dir: Path) -> list[dict]:
     for r in D:
         by[r["s"], r["im"]].append(r)
     for (s, im), rs in by.items():
-        d = ROOT / ("passed_yolo_val" if s == "val" else "test_images") / "images"
+        d = ROOT / ("data/teacher_val" if s == "val" else "data/test") / "images"
         p = next(q for q in d.iterdir() if q.stem == im and q.suffix.lower() in IMG_EXTS)
         a = Image.fromarray(load_image(p)[:, :, ::-1])
         g = [np.ascontiguousarray(np.asarray(square_crop(a, tuple(r["b"])))[:, :, ::-1]) for r in rs]
@@ -79,7 +79,7 @@ def main() -> None:
     f = out / "逐框概率.json"
     D = json.loads(f.read_text()) if f.exists() else predict(Path(sys.argv[1]))
     f.write_text(json.dumps(D))
-    gt = read_gt(ROOT / "passed_yolo_val")
+    gt = read_gt(ROOT / "data/teacher_val")
     C = set((OLD / "考卷-531张.txt").read_text().split("\n"))
     S = {531: C, 705: {g[0] for g in gt}, 530: set((OLD / "考卷-530张.txt").read_text().split("\n"))}      # 530：再去掉后来发现和训练图同图的一张
     Q = []

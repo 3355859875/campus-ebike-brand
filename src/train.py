@@ -1,7 +1,7 @@
 """训练单类电瓶车检测模型（Ultralytics YOLO），单卡。
 
-默认训模型 A：数据 data/data.yaml，增强参数 src/augment.yaml。
-训模型 B（品牌特征）：--data data_brand/yolo/data.yaml --cfg src/augment_brand.yaml。
+默认训模型 A：数据 data/own/data.yaml，增强参数 src/augment.yaml。
+训模型 B（品牌特征）：--data data/own_brand/yolo/data.yaml --cfg src/augment_brand.yaml。
 输出到 runs/<名字>/，旧目录不覆盖：
   环境.json        机器配置和软件版本（CPU、内存、GPU、驱动、CUDA、PyTorch、Ultralytics……）
   args.yaml        Ultralytics 实际用的全部训练参数
@@ -88,7 +88,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True, help="这次训练的名字，输出到 runs/<名字>/，已存在就报错")
     ap.add_argument("--model", default=str(ROOT / "weights" / "yolo26n.pt"), help="预训练权重")
-    ap.add_argument("--data", default="data/data.yaml", help="数据集 yaml，相对作业根目录")
+    ap.add_argument("--data", default="data/own/data.yaml", help="数据集 yaml，相对作业根目录")
     ap.add_argument("--cfg", default="src/augment.yaml", help="增强参数 yaml，相对作业根目录")
     ap.add_argument("--epochs", type=int, default=150)
     ap.add_argument("--patience", type=int, default=50, help="val mAP50-95 连续这么多轮不涨就提前停")

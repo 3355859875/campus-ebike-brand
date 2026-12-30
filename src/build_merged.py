@@ -1,11 +1,11 @@
 """把老师的训练集和自己标注的数据合并成一套，供方法二的两个模型训练。
 
-  uv run python src/build_merged.py            # 输出到 data_merged/，已存在就报错
-  uv run python src/build_merged.py --clean    # 输出到 data_clean/：再套用 clean_labels.py 的清洗清单和补框
+  uv run python src/build_merged.py            # 输出到 data/merged/，已存在就报错
+  uv run python src/build_merged.py --clean    # 输出到 data/clean/：再套用 clean_labels.py 的清洗清单和补框
 
-来源：passed_yolo_train/（老师训练集）、data/（自己标注的 train + val，品牌取 data_brand/标注.json）。
-去重：判定见 dedupe.py（20261230 改；data_merged/ 是用旧规则「指纹差 ≤ 20」建的，误判了 39 对白底商品图、漏了 3 对）。
-  1. 和老师验证集（passed_yolo_val/）或测试集（test_images/）同图的，一律不进训练；
+来源：data/teacher_train/（老师训练集）、data/own/（自己标注的 train + val，品牌取 data/own_brand/标注.json）。
+去重：判定见 dedupe.py（20261230 改；data/merged/ 是用旧规则「指纹差 ≤ 20」建的，误判了 39 对白底商品图、漏了 3 对）。
+  1. 和老师验证集（data/teacher_val/）或测试集（data/test/）同图的，一律不进训练；
   2. 两边都有的图只留老师那份（考试按老师的标注打分），老师训练集内部重复的只留第一份；
   3. 剩下的图按「同图分在同一边」随机留 10% 作内部验证，只用来挑最好的一轮，不当成绩。
 输出：
@@ -30,8 +30,8 @@ from predict_txt import read_classes
 
 ROOT = Path(__file__).resolve().parents[1]
 CLEAN = "--clean" in sys.argv
-OUT = ROOT / ("data_clean" if CLEAN else "data_merged")
-RES = ROOT / "结果/数据清洗-20261230"
+OUT = ROOT / ("data/clean" if CLEAN else "data/merged")
+RES = ROOT / "结果/数据/数据清洗-20261230"
 EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
 
@@ -61,11 +61,11 @@ def export(job) -> int:
 def main() -> None:
     if OUT.exists():
         raise SystemExit(f"{OUT} 已存在（旧数据不覆盖）")
-    names = list(read_classes(ROOT / "test_images/classes.txt"))
-    crops = json.loads((ROOT / "data_brand/标注.json").read_text())["crops"]
+    names = list(read_classes(ROOT / "data/test/classes.txt"))
+    crops = json.loads((ROOT / "data/own_brand/标注.json").read_text())["crops"]
     ls = lambda d: sorted(p for p in (ROOT / d).iterdir() if p.suffix.lower() in EXTS and p.name[0] != ".")
-    pool = [("老师", p) for p in ls("passed_yolo_train/images")] + [("自己", p) for s in ("train", "val") for p in ls(f"data/images/{s}")]
-    exam = ls("passed_yolo_val/images") + ls("test_images/images")
+    pool = [("老师", p) for p in ls("data/teacher_train/images")] + [("自己", p) for s in ("train", "val") for p in ls(f"data/own/images/{s}")]
+    exam = ls("data/teacher_val/images") + ls("data/test/images")
     n = len(pool)
     pairs = same_pairs([p for _, p in pool] + exam)
     leak = {i for i, j, *_ in pairs if i < n <= j}
@@ -91,7 +91,7 @@ def main() -> None:
         kept.append(i)
         side = "val" if rnd.random() < .1 else "train"
         why[i] = side
-        lab = p.parents[1] / "labels" / f"{p.stem}.txt" if src == "老师" else ROOT / f"data/labels/{p.parent.name}/{p.stem}.txt"
+        lab = p.parents[1] / "labels" / f"{p.stem}.txt" if src == "老师" else ROOT / f"data/own/labels/{p.parent.name}/{p.stem}.txt"
         objs = []
         for k, r in enumerate(map(str.split, lab.read_text().splitlines())):
             if r:

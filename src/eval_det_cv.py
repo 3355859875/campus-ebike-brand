@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> None:
-    lab = {p.stem: p for p in (ROOT / "data_merged/detect/labels").glob("*/*.txt")}
+    lab = {p.stem: p for p in (ROOT / "data/merged/detect/labels").glob("*/*.txt")}
     groups: dict[str, dict] = {}
     for f in sys.argv[1:]:
         p = Path(f)

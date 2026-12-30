@@ -26,7 +26,7 @@ def main():
     ap.add_argument("-n", type=int, default=5, help="每辆车随机盖几次别处取平均")
     a = ap.parse_args()
     ok = set(Path(a.images).read_text().split())
-    ann = json.loads((ROOT / "data_brand/标注.json").read_text())["crops"]
+    ann = json.loads((ROOT / "data/own_brand/标注.json").read_text())["crops"]
     ms, rnd = [YOLO(x) for x in a.model], random.Random(0)
     m = ms[0]
     ids = {n: i for i, n in m.names.items()}
@@ -41,7 +41,7 @@ def main():
     cars = []
     for k, v in sorted(ann.items()):
         im, b = k.rsplit("_b", 1)
-        p = next((q for s in ("train", "val") if (q := ROOT / f"data_brand/crops/{s}/{k}.jpg").exists()), None)
+        p = next((q for s in ("train", "val") if (q := ROOT / f"data/own_brand/crops/{s}/{k}.jpg").exists()), None)
         if im not in ok or not v["features"] or p is None or v["brand"] not in ids:
             continue
         x = Image.open(p).convert("RGB")

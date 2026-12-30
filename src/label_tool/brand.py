@@ -1,6 +1,6 @@
 """品牌特征标注的后端（模型 B 的数据）。挂在 server.py 上，页面是 /brand。
 
-数据都在 data_brand/：
+数据都在 data/own_brand/：
   crops/{train,val}/*.jpg   src/make_crops.py 生成的裁剪图
   裁剪清单.csv               裁剪图来自哪张原图、第几个框
   特征表.json                品牌列表 + 全部特征（ID 永久不变、不复用；停用 / 合并后保留记录）
@@ -24,7 +24,7 @@ from PIL import Image
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parents[2]
-BD = ROOT / "data_brand"
+BD = ROOT / "data/own_brand"
 FEAT_PATH = BD / "特征表.json"
 ANN_PATH = BD / "标注.json"
 BACKUP = BD / "备份"

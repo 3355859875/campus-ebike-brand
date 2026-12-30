@@ -3,7 +3,7 @@
   python cv_labels.py cls <n|s|m> <折> --out <目录> [--fix 品牌修正.json] [--seed 0] [--imgsz 320]   # 品牌模型
   python cv_labels.py det <n|s> <折> --out <目录> [--add 补框.json] [--imgsz 640]                  # 找车模型
 
-数据是 data_merged/（build_merged.py 的输出，train 和 val 合在一起重新分折，按图片分，同一张图的车在同一折）。
+数据是 data/merged/（build_merged.py 的输出，train 和 val 合在一起重新分折，按图片分，同一张图的车在同一折）。
 --fix {裁剪图名: 新品牌，或 null 表示不用} 和 --add {图名: [补的框]} 只改训练的那几折；留出的那一折用原标注，全部预测。
 轮数固定、取最后一轮，不用留出的那一折挑轮次。输出 <目录>/<任务>-<模型>-s<种子>-f<折>.json。
 """
@@ -25,7 +25,7 @@ ap.add_argument("--add")
 ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--imgsz", type=int)
 ap.add_argument("--epochs", type=int)
-ap.add_argument("--data", default="data_merged")
+ap.add_argument("--data", default="data/merged")
 ap.add_argument("--weights", default="weights")
 a = ap.parse_args()
 

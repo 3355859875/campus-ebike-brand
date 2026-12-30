@@ -106,11 +106,11 @@ uv run python src/demo/server.py      # http://127.0.0.1:8770
 ## 数据组织（需自备）
 
 ```
-data/                      模型 A 的数据集（YOLO 格式，单类 E-bike）
+data/own/                  模型 A 的数据集（YOLO 格式，单类 E-bike）
   data.yaml
   images/{train,val}/*.jpg
   labels/{train,val}/*.txt
-data_brand/                由 make_crops.py 和标注网页生成
+data/own_brand/            由 make_crops.py 和标注网页生成
   crops/{train,val}/       单辆车裁剪图，命名为 <原图名>_b<框序号>.jpg
   裁剪清单.csv
   特征表.json              品牌列表和特征定义
@@ -131,8 +131,8 @@ uv run python src/label_tool/server.py              # 打开 http://127.0.0.1:87
 uv run python src/export_brand.py                   # 导出模型 B 的训练集
 
 # 2. 训练（预训练权重放在 weights/，例如 weights/yolo26n.pt）
-uv run python src/train.py --name det --data data/data.yaml --cfg src/augment.yaml --model weights/yolo26n.pt
-uv run python src/train.py --name brand --data data_brand/yolo/data.yaml --cfg src/augment_brand_v1.yaml \
+uv run python src/train.py --name det --data data/own/data.yaml --cfg src/augment.yaml --model weights/yolo26n.pt
+uv run python src/train.py --name brand --data data/own_brand/yolo/data.yaml --cfg src/augment_brand_v1.yaml \
     --model weights/yolo26n.pt --epochs 200 --patience 40 --seed 42
 
 # 3. 把两个 best.pt 分别复制成 <模型目录>/detect.pt 和 <模型目录>/brand.pt，然后：

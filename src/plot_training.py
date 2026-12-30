@@ -1,13 +1,13 @@
 """把一次训练的记录画成报告用的图，并写一份 训练记录.md。在本机跑（要中文字体），读从训练机拉回来的训练目录。
 
-输入：结果/训练_<名字>/ 里的 results.csv、args.yaml、summary.json、环境.json、train.log
+输入：结果/训练/训练_<名字>/ 里的 results.csv、args.yaml、summary.json、环境.json、train.log
 输出（写在同一目录）：
   图_损失曲线.png     train / val 的 box、cls、l1 三项损失
   图_验证指标.png     val 上的 mAP50、mAP50-95、P、R 和学习率
   训练记录.md         机器配置、训练参数、用时、最终指标、逐 10 轮的指标表、图的清单
 
 用法（在作业根目录）：
-  ~/.local/bin/uv run python src/plot_training.py 结果/训练_yolo26n_e150_20261208
+  ~/.local/bin/uv run python src/plot_training.py 结果/训练/训练_yolo26n_e150_20261208
 """
 
 import csv
@@ -129,12 +129,12 @@ def main() -> None:
     gpu = env.get("训练用GPU", [{}])[0] if env.get("训练用GPU") else {}
     keys = ["model", "epochs", "patience", "batch", "imgsz", "optimizer", "lr0", "seed", "deterministic", "amp", "cache", "workers",
             "weight_decay", "hsv_h", "hsv_s", "hsv_v", "degrees", "translate", "scale", "shear", "perspective", "fliplr", "flipud", "mosaic", "mixup", "cutmix", "close_mosaic"]
-    if "data_brand" in str(summary.get("数据", "")):
+    if "own_brand" in str(summary.get("数据", "")) or "data_brand" in str(summary.get("数据", "")):
         data_txt = (f"`{summary['数据']}`，模型 B（在裁剪出的单辆车图上检测品牌特征，25 类），train 976 张 / 893 框（其中 355 张是 Unknown 背景图），"
                     "val 127 张 / 127 框（41 张背景图）")
         cm_txt = "混淆矩阵（25 个特征类别 + 背景）"
     else:
-        data_txt = "`data/data.yaml`，单类 E-bike，train 541 张 / 978 框，val 66 张 / 129 框"
+        data_txt = "`data/own/data.yaml`，单类 E-bike，train 541 张 / 978 框，val 66 张 / 129 框"
         cm_txt = "混淆矩阵（单类：E-bike / 背景）"
     opt_note = "optimizer=auto 时 Ultralytics 自己选，args.yaml 里的 lr0 不生效" if args.get("optimizer") == "auto" else "按 args.yaml 指定"
     md = f"""# 训练记录：{run.name.removeprefix("训练_")}

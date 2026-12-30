@@ -60,7 +60,7 @@ def main() -> None:
     ap.add_argument("--fold", type=int, required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--fix")
-    ap.add_argument("--data", default="data_merged")
+    ap.add_argument("--data", default="data/merged")
     ap.add_argument("--alpha", type=float, default=.7)
     ap.add_argument("--temp", type=float, default=2.)
     ap.add_argument("--epochs", type=int, default=60)

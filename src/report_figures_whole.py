@@ -24,8 +24,8 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
 ROOT = Path(__file__).resolve().parents[1]
 OUT, RES = ROOT / "report/图", ROOT / "结果"
-WHOLE, KD = RES / "方法二-合并数据-20261230", RES / "方法二-蒸馏-20261230"      # 前五组 / 最终版 v3.0
-DATA = RES / "报告图数据-v3.0-20261230/数据.json"
+WHOLE, KD = RES / "方法二/方法二-合并数据-20261230", RES / "方法二/方法二-蒸馏-20261230"      # 前五组 / 最终版 v3.0
+DATA = RES / "方法二/报告图数据-v3.0-20261230/数据.json"
 RED, PINK, GRAY, DARK, NAVY, INK, INK2, GRID = "#d7263d", "#f3b6be", "#9aa1ac", "#59616e", "#1f4172", "#1c1e21", "#63676d", "#e6e8eb"
 CN = dict(YADEA="雅迪", AIMA="爱玛", TAILG="台铃", NineBot="九号", Luyuan="绿源", NIU="小牛", Other="其他", Unknown="看不出", XDAO="小刀",
           SUNRA="新日", JINJIAN="金箭", LIMA="立马")
@@ -62,14 +62,14 @@ def rows(p):
 
 
 def counts():
-    own = Counter(v["brand"] for k, v in jload(ROOT / "data_brand/标注.json")["crops"].items() if (ROOT / f"data_brand/crops/train/{k}.jpg").exists())
-    mer = {b: len(list((ROOT / f"data_merged/brand/train/{b}").glob("*.jpg"))) for b in CN}
+    own = Counter(v["brand"] for k, v in jload(ROOT / "data/own_brand/标注.json")["crops"].items() if (ROOT / f"data/own_brand/crops/train/{k}.jpg").exists())
+    mer = {b: len(list((ROOT / f"data/merged/brand/train/{b}").glob("*.jpg"))) for b in CN}
     return own, mer
 
 
 def data():
     fig, ax = plt.subplots(1, 2, figsize=(8, 3.7), gridspec_kw={"width_ratios": [1, 1.35]}, constrained_layout=True)
-    M = Counter((r["来源"], "用" if r["去向"] in ("train", "val") else "考" if r["去向"].startswith("和考卷") else "重") for r in rows(ROOT / "data_merged/清单.csv"))
+    M = Counter((r["来源"], "用" if r["去向"] in ("train", "val") else "考" if r["去向"].startswith("和考卷") else "重") for r in rows(ROOT / "data/merged/清单.csv"))
     a = ax[0]
     for i, s in enumerate(("自己", "老师")):
         x = 0
@@ -161,7 +161,7 @@ def final():
 def groups():
     """六组设置 → 每个指标的各次训练结果。"""
     Q = {(q["name"], q["sub"]): q for q in jload(WHOLE / "验证集成绩.json")}
-    o = jload(RES / "品牌分类对比-20261230/结果.json")
+    o = jload(RES / "方法二/品牌分类对比-20261230/结果.json")
     K = ("acc", "map50", "map")
     one = lambda q: [[q[k]] for k in K]
     many = lambda L: [[q[k] for q in L] for k in K]
@@ -197,7 +197,7 @@ def main_result():
 
 
 def brand_ap():
-    f, b = final()["ap"], jload(RES / "品牌分类对比-20261230/结果.json")["base"]["ap"]
+    f, b = final()["ap"], jload(RES / "方法二/品牌分类对比-20261230/结果.json")["base"]["ap"]
     D = jload(DATA)
     own, mer = counts()
     ks = sorted(CN, key=lambda k: f[k] - b[k])
@@ -378,11 +378,11 @@ def cover():
     save(fig, "挡车标测试")
 
 
-INTEL = RES / "测速-v3.0-i5-14600KF-20261230"
+INTEL = RES / "测速/测速-v3.0-i5-14600KF-20261230"
 
 
 def _steps(intel=False):
-    return jload(next(INTEL.glob("steps_*.json")) if intel else sorted((RES / "测速-优化拆分-20261230/含方法一").glob("*.json"))[-1])
+    return jload(next(INTEL.glob("steps_*.json")) if intel else sorted((RES / "测速/测速-优化拆分-20261230/含方法一").glob("*.json"))[-1])
 
 
 def speed():
@@ -415,7 +415,7 @@ def speed():
 def quant():
     Q = jload(ROOT / "report/展示PPT/性能数据.json")["量化"]
     M4, S = ({s["版本"]: s for s in _steps(q)["步骤"]} for q in (False, True))
-    amd = {r["方案"]: r["分段均值_ms"]["模型A"] for r in jload(next((RES / "测速-方法二-20261230/AMD-7840H").rglob("*.json")))["结果"]}
+    amd = {r["方案"]: r["分段均值_ms"]["模型A"] for r in jload(next((RES / "测速/测速-方法二-20261230/AMD-7840H").rglob("*.json")))["结果"]}
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(8, 2.6), gridspec_kw={"width_ratios": [1.05, 1, 1.05]})
     h = np.array(Q["直方图"]) / sum(Q["直方图"]) * 100
     a.bar(np.linspace(-125, 125, 51), h, width=4.6, color=RED)
@@ -454,7 +454,7 @@ def quant():
 
 def distill():
     """老师教学生：交叉验证里没见过的车，按原标注算。"""
-    B = RES / "数据清洗-20261230"
+    B = RES / "数据/数据清洗-20261230"
 
     def L(pat, folds):
         d = {}

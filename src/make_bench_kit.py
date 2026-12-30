@@ -48,7 +48,7 @@ def main() -> None:
     for f in KIT_SRC.iterdir():
         shutil.copy2(f, OUT / f.name)
     copy_models()
-    shutil.copytree(ROOT / "data" / "images" / "val", OUT / "images")
+    shutil.copytree(ROOT / "data" / "own" / "images" / "val", OUT / "images")
     # 参考输出：本机用同一份代码和模型跑一遍
     subprocess.run([sys.executable, str(OUT / "src" / "bench.py"), "--save-ref", "--warmup", "1",
                     "--out", str(OUT / "results_参考机")], check=True, cwd=OUT)

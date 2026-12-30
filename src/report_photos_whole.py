@@ -18,7 +18,7 @@ from PIL import Image, ImageOps
 from pipeline_whole import square_crop
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT, PPT, WHOLE = ROOT / "report/图", ROOT / "report/展示PPT/图", ROOT / "结果/方法二-蒸馏-20261230"
+OUT, PPT, WHOLE = ROOT / "report/图", ROOT / "report/展示PPT/图", ROOT / "结果/方法二/方法二-蒸馏-20261230"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 RED, GRAY, NAVY, INK, INK2 = "#d7263d", "#9aa1ac", "#1f4172", "#1c1e21", "#63676d"
 CN = dict(YADEA="雅迪", AIMA="爱玛", TAILG="台铃", NineBot="九号", Luyuan="绿源", NIU="小牛", Other="其他", Unknown="看不出", XDAO="小刀",
@@ -92,7 +92,7 @@ def case():
         v = sorted(v, key=lambda t: t[0][0])
         got = [(max(p, key=p.get), c * max(p.values())) for _, c, p in v]
         if len(got) == 3 and all(a[0] == b[0] and abs(a[1] - b[1]) < 0.006 for a, b in zip(got, want)):
-            return next((ROOT / "test_images/images").glob(k + ".*")), v
+            return next((ROOT / "data/test/images").glob(k + ".*")), v
     raise SystemExit("没找到流程图用的测试图")
 
 
@@ -203,7 +203,7 @@ def tests():
 
 def wrong():
     E = json.loads((WHOLE / "判错的车.json").read_text())
-    V = {p.stem: p for p in (ROOT / "passed_yolo_val/images").iterdir()}
+    V = {p.stem: p for p in (ROOT / "data/teacher_val/images").iterdir()}
     it = []
     for i in (1, 10, 0, 5, 6, 3, 8, 31, 28, 22, 24, 4):
         s, b, g, p, c = E[i]
@@ -224,7 +224,7 @@ def missed():
         if x is not None and o is not None and N[o[2]] == "Unknown" and x[2].argmax() == g[1] and n not in ("Other", "Unknown") and x[2].max() > best.get(n, (0,))[0]:
             best[n] = (float(x[2].max()), g[0], x[0])
     print("方法一看不出、最终版判对的品牌：", {k: round(v[0], 2) for k, v in best.items()})
-    V = {p.stem: p for p in (ROOT / "passed_yolo_val/images").iterdir()}
+    V = {p.stem: p for p in (ROOT / "data/teacher_val/images").iterdir()}
     it = [(square_crop(ImageOps.exif_transpose(Image.open(V[s])).convert("RGB"), b), f"{CN[k]} {c:.2f}", INK) for k, (c, s, b) in sorted(best.items(), key=lambda t: -t[1][0])]
     cells("方法一漏掉的车", it, 5, 1240, 236, 236, 40)
 

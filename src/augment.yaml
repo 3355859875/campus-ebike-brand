@@ -1,5 +1,5 @@
 # 数据增强参数（Ultralytics 8.4.226，训练时在线做，不生成增强后的图片）
-# 用法：model.train(data="data/data.yaml", cfg="src/augment.yaml", ...)，没写的参数用 Ultralytics 默认值。
+# 用法：model.train(data="data/own/data.yaml", cfg="src/augment.yaml", ...)，没写的参数用 Ultralytics 默认值。
 # 20261208 定。和推荐表不同的有 3 处（hsv_s、hsv_v、degrees），原因写在行尾。
 
 hsv_h: 0.015      # 色相，同推荐

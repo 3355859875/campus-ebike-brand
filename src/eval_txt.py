@@ -98,9 +98,9 @@ def read_gt(path: Path) -> list:
 
 
 def make_gt(path: Path, cls: dict[str, int]) -> None:
-    ann = json.loads((ROOT / "data_brand" / "标注.json").read_text())["crops"]
+    ann = json.loads((ROOT / "data/own_brand" / "标注.json").read_text())["crops"]
     lines = []
-    for f in sorted((ROOT / "data" / "labels" / "val").glob("*.txt")):
+    for f in sorted((ROOT / "data" / "own" / "labels" / "val").glob("*.txt")):
         rows = [ln.split() for ln in f.read_text().splitlines() if ln.strip()]
         for i, r in enumerate(rows, 1):
             lines.append(" ".join([f.stem, str(cls[ann[f"{f.stem}_b{i}"]["brand"]]), *r[1:]]))

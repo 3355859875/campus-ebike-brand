@@ -5,7 +5,7 @@
 
 FP32（默认）：导出到同一个目录，<名字>_openvino_model/ 和 .pt 放在一起，流水线会优先用它。
 INT8（--int8）：用 NNCF 训练后量化，导出到 <目录>_int8/（例如 weights/final_int8/），里面只有 OpenVINO 模型。
-  校准图片用训练集（方法一：data/ 和 data_brand/yolo/；方法二的目录里有 cls*：data_merged/ 的 detect 和 brand），不碰 val。
+  校准图片用训练集（方法一：data/own/ 和 data/own_brand/yolo/；方法二的目录里有 cls*：data/merged/ 的 detect 和 brand），不碰 val。
 输入固定 640×640（品牌模型 cls 是 320×320）、batch 1（Ultralytics 会把多张图逐张送进去）。
 """
 
@@ -23,8 +23,8 @@ import ultralytics
 from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parents[1]
-CALIB = {"detect": ROOT / "data" / "data.yaml", "brand": ROOT / "data_brand" / "yolo" / "data.yaml"}
-CALIB_WHOLE = {"detect": ROOT / "data_merged" / "detect" / "data.yaml", "cls": ROOT / "data_merged" / "brand"}
+CALIB = {"detect": ROOT / "data" / "own" / "data.yaml", "brand": ROOT / "data/own_brand" / "yolo" / "data.yaml"}
+CALIB_WHOLE = {"detect": ROOT / "data/merged" / "detect" / "data.yaml", "cls": ROOT / "data/merged" / "brand"}
 IMGSZ = {"detect": 640, "brand": 640, "cls": 320}
 
 

@@ -1,11 +1,11 @@
-"""把 data/ 里每个电瓶车框裁成单独的图，给品牌特征标注（模型 B）用。
+"""把 data/own/ 里每个电瓶车框裁成单独的图，给品牌特征标注（模型 B）用。
 
-输出到 data_brand/：
+输出到 data/own_brand/：
   crops/{train,val}/<原图名>_b<框序号>.jpg   每个框四周外扩 10% 再裁，长边超过 1280 的缩到 1280
   裁剪清单.csv                                每张裁剪图来自哪张原图、第几个框、在原图里的像素位置
 
 裁剪图编号 = 原图名 + 框在 labels txt 里的行号（从 1 开始），沿用原图的 train/val 划分。
-可以重复跑：位置没变的跳过；如果在 data/labels 里改过框，导致已经标过的裁剪图位置变了，
+可以重复跑：位置没变的跳过；如果在 data/own/labels 里改过框，导致已经标过的裁剪图位置变了，
 会报错并列出来，不会悄悄覆盖（加 --force 才覆盖）。
 
 用法（在作业根目录）：
@@ -21,8 +21,8 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
-OUT = ROOT / "data_brand"
+DATA = ROOT / "data" / "own"
+OUT = ROOT / "data/own_brand"
 PAD = 0.10
 MAX_SIDE = 1280
 FIELDS = ["裁剪图", "划分", "原图", "框序号", "x1", "y1", "x2", "y2", "原图宽", "原图高", "裁剪宽", "裁剪高"]
@@ -72,7 +72,7 @@ def main() -> None:
     gone = [k for k in old if k not in new]
     risky = [k for k in changed + gone if k in labeled]
     if risky and not args.force:
-        print("这些裁剪图已经标过，但对应的车框在 data/labels 里变了或没了，先核对再决定（--force 覆盖）：")
+        print("这些裁剪图已经标过，但对应的车框在 data/own/labels 里变了或没了，先核对再决定（--force 覆盖）：")
         for k in risky:
             print("  ", k, "位置变了" if k in new else "框没了")
         sys.exit(1)

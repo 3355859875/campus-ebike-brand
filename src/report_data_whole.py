@@ -1,4 +1,4 @@
-"""方法二报告用的分析数据，全部从结果文件算，输出 结果/报告图数据-v3.0-20261230/数据.json。
+"""方法二报告用的分析数据，全部从结果文件算，输出 结果/方法二/报告图数据-v3.0-20261230/数据.json。
 
 考卷：老师验证集里没有和任何训练图重复的 531 张 / 678 辆。方法一 = v1.0 提交版的预测；方法二 = 最终版 v3.0（老师教出来的 26s 三个平均）。
 """
@@ -14,15 +14,15 @@ from eval_txt import corners, iou, read_gt, score
 from predict_txt import read_classes
 
 ROOT = Path(__file__).resolve().parents[1]
-RES, WHOLE, KD = ROOT / "结果", ROOT / "结果/方法二-合并数据-20261230", ROOT / "结果/方法二-蒸馏-20261230"
-OUT = RES / "报告图数据-v3.0-20261230"
-N = list(read_classes(ROOT / "test_images/classes.txt"))
+RES, WHOLE, KD = ROOT / "结果", ROOT / "结果/方法二/方法二-合并数据-20261230", ROOT / "结果/方法二/方法二-蒸馏-20261230"
+OUT = RES / "方法二/报告图数据-v3.0-20261230"
+N = list(read_classes(ROOT / "data/test/classes.txt"))
 FINAL = ["kd-s0", "kd-s1", "kd-s2"]
 
 
 def load():
     keep = set((WHOLE / "考卷-531张.txt").read_text().split("\n"))
-    gt = [g for g in read_gt(ROOT / "passed_yolo_val") if g[0] in keep]
+    gt = [g for g in read_gt(ROOT / "data/teacher_val") if g[0] in keep]
     cars = {"new": defaultdict(list), "old": defaultdict(list)}
     old = [r for r in json.loads((WHOLE / "逐框概率.json").read_text()) if r["d"] == "old"]        # 原来的找车模型，只用它的框
     for r in json.loads((KD / "逐框概率.json").read_text()) + old:
@@ -33,11 +33,11 @@ def load():
                 q[N.index(n)] = v
             cars[r["d"]][r["im"]].append((tuple(r["b"]), r["c"], q))
     base1, basem = defaultdict(list), []
-    for l in (RES / "老师验证集评测-20261230/预测-每车一个品牌.txt").read_text().splitlines():
+    for l in (RES / "方法一/老师验证集评测-20261230/预测-每车一个品牌.txt").read_text().splitlines():
         r = l.rsplit(" ", 6)
         if r[0] in keep:
             base1[r[0]].append((corners(r[3:]), int(r[1]), float(r[2])))
-    for l in (RES / "老师验证集评测-20261230/预测-每车多个候选品牌.txt").read_text().splitlines():
+    for l in (RES / "方法一/老师验证集评测-20261230/预测-每车多个候选品牌.txt").read_text().splitlines():
         r = l.rsplit(" ", 6)
         if r[0] in keep:
             basem.append((r[0], int(r[1]), float(r[2]), corners(r[3:])))

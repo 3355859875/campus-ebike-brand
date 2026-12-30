@@ -51,7 +51,7 @@ _lock = threading.Lock()
 
 
 def feature_table() -> dict:
-    p = ROOT / "data_brand" / "特征表.json"
+    p = ROOT / "data/own_brand" / "特征表.json"
     if not p.exists():
         return {}
     return {f["id"]: {"desc": f["desc"], "kind": f["kind"]} for f in json.loads(p.read_text())["features"]}
@@ -120,14 +120,14 @@ def models():
 
 @app.get("/api/samples")
 def samples():
-    return [n for n in SAMPLES if (ROOT / "data" / "images" / "val" / f"{n}.jpg").exists()]
+    return [n for n in SAMPLES if (ROOT / "data" / "own" / "images" / "val" / f"{n}.jpg").exists()]
 
 
 @app.get("/api/samples/{name}")
 def sample(name: str, size: int = 0):
     if name not in SAMPLES:
         raise HTTPException(404)
-    p = ROOT / "data" / "images" / "val" / f"{name}.jpg"
+    p = ROOT / "data" / "own" / "images" / "val" / f"{name}.jpg"
     if not size:
         return FileResponse(p, media_type="image/jpeg")
     with Image.open(p) as im:
@@ -236,7 +236,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8770)
     a = ap.parse_args()
     pipe = get_pipe(DEFAULT)   # 先把默认模型加载好、空跑一次，第一次识别不用等
-    pipe(ROOT / "data" / "images" / "val" / f"{SAMPLES[0]}.jpg")
+    pipe(ROOT / "data" / "own" / "images" / "val" / f"{SAMPLES[0]}.jpg")
     print(f"Demo：http://{a.host}:{a.port}")
     uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
 

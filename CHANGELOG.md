@@ -6,6 +6,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `bench_steps.py`: interleaved timing of each inference optimization, plus per-layer kernel types. The benchmark kit runs it automatically.
+- Moved all datasets under `data/` (`own`, `own_brand`, `teacher_train`, `teacher_val`, `test`, `merged`); script defaults follow. `src/inventory.py` lists every image in one CSV.
 
 ## [3.0] - 2026-12-30
 

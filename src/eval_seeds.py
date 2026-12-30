@@ -1,6 +1,6 @@
 """多随机种子：逐个种子评估 + 多种子集成评估。输出到 --out 目录（旧目录不覆盖）。
 
-  ~/.local/bin/uv run python src/eval_seeds.py --out 结果/多种子评估_20261208
+  ~/.local/bin/uv run python src/eval_seeds.py --out 结果/训练/多种子评估_20261208
 
 模型 A 的种子：2026（原来的）、0、1、2；模型 B 的种子：42（原来的）、0、1、2。参数和原来的训练完全相同，只换种子。
 做的事：
@@ -35,7 +35,7 @@ SEEDS_B = [("42", "brandB_yolo26n_aug_v1"), ("0", "brandB_yolo26n_aug_v1_seed0")
 
 
 def best(run: str) -> Path:
-    return RES / f"训练_{run}" / "weights" / "best.pt"
+    return RES / f"训练/训练_{run}" / "weights" / "best.pt"
 
 
 def link(dst: Path, src: Path) -> None:
@@ -46,9 +46,9 @@ def link(dst: Path, src: Path) -> None:
 
 def brand_accuracy(model_dir: Path) -> dict:
     """真值车框裁剪图（val 129 辆）→ 模型 B（或集成）→ 投票，和标注比。"""
-    ann = json.loads((ROOT / "data_brand" / "标注.json").read_text())["crops"]
+    ann = json.loads((ROOT / "data/own_brand" / "标注.json").read_text())["crops"]
     pipe = Pipeline(model_dir, device="cpu")
-    val = sorted((ROOT / "data_brand" / "crops" / "val").glob("*.jpg"))
+    val = sorted((ROOT / "data/own_brand" / "crops" / "val").glob("*.jpg"))
     crops = [load_image(p) for p in val]
     # 一张一张送（和模型 B 对比表的算法一致）；成批送时 Ultralytics 会把每张都补边到 640×640，结果略有不同
     feats = [pipe.features([c])[0] for c in crops]
@@ -105,8 +105,8 @@ def main() -> None:
         d = mdir / f"配对{k}_A{sa}_B{sb}"
         link(d / "detect.pt", best(ra))
         link(d / "brand.pt", best(rb))
-        sA = json.loads((RES / f"训练_{ra}" / "summary.json").read_text())
-        sB = json.loads((RES / f"训练_{rb}" / "summary.json").read_text())
+        sA = json.loads((RES / f"训练/训练_{ra}" / "summary.json").read_text())
+        sB = json.loads((RES / f"训练/训练_{rb}" / "summary.json").read_text())
         res["模型A各种子"][sa] = {"训练": ra, "最佳轮": sA["best.pt 所在 epoch"], "实际轮": sA["实际训练 epoch 数"],
                                  **sA["val 指标（best.pt）"]}
         res["模型B各种子"][sb] = {"训练": rb, "最佳轮": sB["best.pt 所在 epoch"], "实际轮": sB["实际训练 epoch 数"],

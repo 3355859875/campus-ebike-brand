@@ -1,6 +1,6 @@
 """把标注导出成 Pascal VOC xml（labelImg 格式），交作业用：每张图一个 xml，<name> 是这辆车的品牌。
 
-车框来自 data/labels/{train,val}/（YOLO txt），品牌来自 data_brand/标注.json（裁剪图编号 = 原图名_b框序号）。
+车框来自 data/own/labels/{train,val}/（YOLO txt），品牌来自 data/own_brand/标注.json（裁剪图编号 = 原图名_b框序号）。
 xml 格式和 src/predict.py 的输出一致（真值不写 <score>）。
 
 用法（作业根目录）：
@@ -24,15 +24,15 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    ann = json.loads((ROOT / "data_brand" / "标注.json").read_text())["crops"]
+    ann = json.loads((ROOT / "data/own_brand" / "标注.json").read_text())["crops"]
     out = ROOT / args.out
     cnt, n_img = Counter(), 0
     for split in ("train", "val"):
         (out / split).mkdir(parents=True, exist_ok=True)
-        for img in sorted((ROOT / "data" / "images" / split).glob("*.jpg")):
+        for img in sorted((ROOT / "data" / "own" / "images" / split).glob("*.jpg")):
             H, W = load_image(img).shape[:2]
             objs = []
-            lines = [ln for ln in (ROOT / "data" / "labels" / split / f"{img.stem}.txt").read_text().splitlines() if ln.strip()]
+            lines = [ln for ln in (ROOT / "data" / "own" / "labels" / split / f"{img.stem}.txt").read_text().splitlines() if ln.strip()]
             for i, ln in enumerate(lines, 1):
                 _, x, y, w, h = map(float, ln.split())
                 brand = ann[f"{img.stem}_b{i}"]["brand"]

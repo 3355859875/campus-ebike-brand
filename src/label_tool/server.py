@@ -1,6 +1,6 @@
 """标注网页，只服务本机 127.0.0.1。两个页面：
-  /       车框审阅：总览 data/ 里全部图片的车框，点开微调，保存直接写回 data/labels/（模型 A）
-  /brand  品牌标注：给 data_brand/ 里的裁剪图定品牌、框品牌特征（模型 B），后端在 brand.py
+  /       车框审阅：总览 data/own/ 里全部图片的车框，点开微调，保存直接写回 data/own/labels/（模型 A）
+  /brand  品牌标注：给 data/own_brand/ 里的裁剪图定品牌、框品牌特征（模型 B），后端在 brand.py
 
 用法（在作业根目录）：
   ~/.local/bin/uv run python src/label_tool/server.py      # 然后浏览器打开 http://127.0.0.1:8765
@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from brand import router as brand_router
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "data"
+DATA = ROOT / "data" / "own"
 STATIC = Path(__file__).resolve().parent / "static"
 CACHE = ROOT / ".cache" / "审阅缩略图"
 SIZES = {"thumb": 420, "view": 1600}

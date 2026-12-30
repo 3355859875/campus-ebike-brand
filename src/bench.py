@@ -114,7 +114,7 @@ def run_config(cfg: str, models: Path, imgs: list[Path], warmup: int, det_conf: 
 def main() -> None:
     ap = argparse.ArgumentParser(description="电瓶车流水线 CPU 测速")
     ap.add_argument("--models", default=None, help="模型根目录（默认：存在 models/ 就用它，否则用 weights/）")
-    ap.add_argument("--images", default=None, help="图片目录（默认：images/ 或 data/images/val）")
+    ap.add_argument("--images", default=None, help="图片目录（默认：images/ 或 data/own/images/val）")
     ap.add_argument("--configs", nargs="*", default=None, help="方案列表，如 final:openvino；默认测所有找得到的")
     ap.add_argument("--limit", type=int, default=0, help="只用前 N 张图（0 = 全部）")
     ap.add_argument("--warmup", type=int, default=3)
@@ -129,7 +129,7 @@ def main() -> None:
 
     root = HERE.parent
     models = Path(a.models) if a.models else (root / "models" if (root / "models").exists() else root / "weights")
-    images = Path(a.images) if a.images else (root / "images" if (root / "images").exists() else root / "data" / "images" / "val")
+    images = Path(a.images) if a.images else (root / "images" if (root / "images").exists() else root / "data" / "own" / "images" / "val")
     refdir = Path(a.ref) if a.ref else root / "reference"
     outdir = Path(a.out) if a.out else root / "results"
     if a.threads:

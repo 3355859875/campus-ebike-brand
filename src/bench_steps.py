@@ -28,7 +28,7 @@ from sysinfo import hardware, info
 ROOT = Path(__file__).resolve().parents[1]
 KIT = (ROOT / "models/whole").exists()          # 在测速包里
 FP32, INT8 = (ROOT / "models/whole", ROOT / "models/whole_int8") if KIT else (ROOT / "weights/v3.0", ROOT / "weights/v3.0_int8")
-IMAGES = ROOT / ("images" if KIT else "data/images/val")
+IMAGES = ROOT / ("images" if KIT else "data/own/images/val")
 
 
 class Serial(FastClassifiers):

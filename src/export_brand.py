@@ -1,6 +1,6 @@
 """把品牌特征标注导出成 Ultralytics 能直接训练的 YOLO 数据集（模型 B）。
 
-读 data_brand/特征表.json、标注.json、crops/，整个重写 data_brand/yolo/（这个目录随时可以重新生成，不要手改）：
+读 data/own_brand/特征表.json、标注.json、crops/，整个重写 data/own_brand/yolo/（这个目录随时可以重新生成，不要手改）：
   images/{train,val}/  labels/{train,val}/  data.yaml  类别表.json（类号 → 特征 ID、品牌、说明）
 
 哪些裁剪图进训练集：品牌已定、在网页里记为「框完」的。没框完的不进，免得漏标的特征被当成背景。
@@ -20,7 +20,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BD = ROOT / "data_brand"
+BD = ROOT / "data/own_brand"
 OUT = BD / "yolo"
 
 

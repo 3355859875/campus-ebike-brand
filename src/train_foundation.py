@@ -76,7 +76,7 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=5e-5)
     ap.add_argument("--decay", type=float, default=.75)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--data", default="data_merged")
+    ap.add_argument("--data", default="data/merged")
     ap.add_argument("--fix")
     ap.add_argument("--out", required=True)
     ap.add_argument("--tag", default="")

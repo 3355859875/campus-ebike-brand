@@ -1,7 +1,7 @@
 """生成报告用的全部图，输出到 report/图/。数字全部来自结果文件，不手填。
 
-  ~/.local/bin/uv run python src/report_figures.py --eval 结果/流水线评估_20261208 --extra 结果/报告图数据_20261208 \
-      [--seeds 结果/多种子评估_20261208]
+  ~/.local/bin/uv run python src/report_figures.py --eval 结果/方法一/流水线评估_20261208 --extra 结果/方法一/报告图数据_20261208 \
+      [--seeds 结果/训练/多种子评估_20261208]
 
 统计图存两份：.svg（报告引用）和 .pdf（纯矢量，热图用 pcolormesh、色条不栅格化）；照片拼图存 .jpg。
 配色：一套调色板贯穿全文。train = 蓝、val = 橙；判对 = 绿、判错 = 红；数值大小用单一蓝色渐变。
@@ -95,13 +95,13 @@ def iou(a, b) -> float:
 
 
 def read_csv(run: str) -> dict:
-    with open(RES / f"训练_{run}" / "results.csv") as f:
+    with open(RES / f"训练/训练_{run}" / "results.csv") as f:
         rows = [{k.strip(): float(v) for k, v in r.items()} for r in csv.DictReader(f)]
     return {k: np.array([r[k] for r in rows]) for k in rows[0]}
 
 
 def summary(run: str) -> dict:
-    return json.loads((RES / f"训练_{run}" / "summary.json").read_text())
+    return json.loads((RES / f"训练/训练_{run}" / "summary.json").read_text())
 
 
 def jload(p: Path):
@@ -111,17 +111,17 @@ def jload(p: Path):
 # ---------------------------------------------------------------- 数据
 class Data:
     def __init__(self):
-        self.ann = jload(ROOT / "data_brand" / "标注.json")["crops"]
-        self.ftab = {f["id"]: f for f in jload(ROOT / "data_brand" / "特征表.json")["features"]}
-        self.split = {p.stem: p.parent.name for p in (ROOT / "data_brand" / "crops").glob("*/*.jpg")}
+        self.ann = jload(ROOT / "data/own_brand" / "标注.json")["crops"]
+        self.ftab = {f["id"]: f for f in jload(ROOT / "data/own_brand" / "特征表.json")["features"]}
+        self.split = {p.stem: p.parent.name for p in (ROOT / "data/own_brand" / "crops").glob("*/*.jpg")}
         self.sizes = {}
-        with open(ROOT / "data" / "清单.csv", encoding="utf-8-sig") as f:
+        with open(ROOT / "data" / "own" / "清单.csv", encoding="utf-8-sig") as f:
             for r in csv.DictReader(f):
                 w, h = map(int, r["尺寸"].split("x"))
                 self.sizes[r["文件名"]] = (w, h, r["来源"])
         self.boxes = {"train": [], "val": []}   # (图名, x, y, w, h) 归一化
         for sp in ("train", "val"):
-            for t in sorted((ROOT / "data" / "labels" / sp).glob("*.txt")):
+            for t in sorted((ROOT / "data" / "own" / "labels" / sp).glob("*.txt")):
                 rows = [list(map(float, ln.split()[1:])) for ln in t.read_text().splitlines() if ln.strip()]
                 self.boxes[sp].append((t.stem, rows))
 
@@ -157,7 +157,7 @@ def fig_pipeline_instance(name: str = "ebike_0015.jpg") -> None:
     from ultralytics import YOLO
     A = YOLO(str(ROOT / "weights" / "final" / "detect.pt"))
     B = YOLO(str(ROOT / "weights" / "final" / "brand.pt"))
-    img = load_image(ROOT / "data" / "images" / "val" / name)
+    img = load_image(ROOT / "data" / "own" / "images" / "val" / name)
     det = A.predict(img, imgsz=640, conf=0.25, device="cpu", verbose=False)[0]
     boxes, confs = det.boxes.xyxy.cpu().numpy().tolist(), det.boxes.conf.cpu().numpy().tolist()
     order = np.argsort([b[0] for b in boxes])
@@ -281,7 +281,7 @@ def fig_brand_dist(D: Data) -> None:
 
 
 def fig_feature_counts(D: Data) -> None:
-    yolo_names = [ln for ln in (ROOT / "data_brand" / "yolo" / "data.yaml").read_text().splitlines() if ln.startswith("names")]
+    yolo_names = [ln for ln in (ROOT / "data/own_brand" / "yolo" / "data.yaml").read_text().splitlines() if ln.startswith("names")]
     used = set(json.loads(yolo_names[0].split(":", 1)[1]))
     tr, va = Counter(), Counter()
     for c, a in D.ann.items():
@@ -626,7 +626,7 @@ def fig_B_perclass(D: Data, extra: Path) -> None:
 
 
 def fig_B_compare(extra: Path) -> None:
-    acc = jload(RES / "模型B对比_20261208" / "品牌准确率.json")
+    acc = jload(RES / "方法一/模型B对比_20261208" / "品牌准确率.json")
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.5), constrained_layout=True, gridspec_kw={"width_ratios": [1.35, 1.1, 0.8]})
     ax = axes[0]
     labs = [lab for _, lab in RUNS_B]
@@ -667,7 +667,7 @@ def fig_B_compare(extra: Path) -> None:
 
 
 def fig_B_brand_heat() -> None:
-    acc = jload(RES / "模型B对比_20261208" / "品牌准确率.json")
+    acc = jload(RES / "方法一/模型B对比_20261208" / "品牌准确率.json")
     brands = ["AIMA", "YADEA", "XDAO", "TAILG", "Other", "LIMA", "Luyuan", "NineBot", "SUNRA", "Unknown"]
     M = np.zeros((len(RUNS_B), len(brands)))
     T = [[""] * len(brands) for _ in RUNS_B]
@@ -717,7 +717,7 @@ def fig_B_examples(extra: Path) -> None:
     tiles = []
     for k, _ in picks:
         r = veh[k]
-        im = Image.open(ROOT / "data_brand" / "crops" / "val" / f"{k}.jpg").convert("RGB")
+        im = Image.open(ROOT / "data/own_brand" / "crops" / "val" / f"{k}.jpg").convert("RGB")
         s = 420 / im.height
         im = im.resize((round(im.width * s), 420))
         d = ImageDraw.Draw(im)

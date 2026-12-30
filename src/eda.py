@@ -1,8 +1,8 @@
 """数据体检（不靠模型的部分）：坏文件、标注格式、框异常、重复图和它们的标注是否一致、类别和来源分布。
 
-  python src/eda.py            # 只读原数据，结果写到 结果/数据清洗-20261230/体检.json、重复图.csv
+  python src/eda.py            # 只读原数据，结果写到 结果/数据/数据清洗-20261230/体检.json、重复图.csv
 
-范围：老师训练集 passed_yolo_train/、自己标注的 data/（train + val）、老师验证集 passed_yolo_val/、测试集 test_images/（只看图，没有标注）。
+范围：老师训练集 data/teacher_train/、自己标注的 data/own/（train + val）、老师验证集 data/teacher_val/、测试集 data/test/（只看图，没有标注）。
 重复图的判定见 dedupe.py。
 """
 
@@ -22,16 +22,16 @@ from eval_txt import corners, iou
 from predict_txt import read_classes
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "结果/数据清洗-20261230"
-NAMES = list(read_classes(ROOT / "test_images/classes.txt"))
+OUT = ROOT / "结果/数据/数据清洗-20261230"
+NAMES = list(read_classes(ROOT / "data/test/classes.txt"))
 
 
 def listing() -> list[tuple[str, Path, Path | None]]:
     ls = lambda d: sorted(p for p in (ROOT / d).rglob("*") if p.suffix.lower() in EXTS and p.name[0] != ".")
-    out = [("老师训练", p, ROOT / f"passed_yolo_train/labels/{p.stem}.txt") for p in ls("passed_yolo_train/images")]
-    out += [("自己", p, ROOT / f"data/labels/{p.parent.name}/{p.stem}.txt") for p in ls("data/images")]
-    out += [("老师验证", p, ROOT / f"passed_yolo_val/labels/{p.stem}.txt") for p in ls("passed_yolo_val/images")]
-    return out + [("测试", p, None) for p in ls("test_images")]
+    out = [("老师训练", p, ROOT / f"data/teacher_train/labels/{p.stem}.txt") for p in ls("data/teacher_train/images")]
+    out += [("自己", p, ROOT / f"data/own/labels/{p.parent.name}/{p.stem}.txt") for p in ls("data/own/images")]
+    out += [("老师验证", p, ROOT / f"data/teacher_val/labels/{p.stem}.txt") for p in ls("data/teacher_val/images")]
+    return out + [("测试", p, None) for p in ls("data/test")]
 
 
 def look(p: Path) -> tuple:
@@ -88,7 +88,7 @@ def labels(src: str, p: Path, lab: Path | None, crops: dict) -> tuple[list, list
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     t0, L = time.time(), listing()
-    crops = json.loads((ROOT / "data_brand/标注.json").read_text())["crops"]
+    crops = json.loads((ROOT / "data/own_brand/标注.json").read_text())["crops"]
     with ProcessPoolExecutor(6) as ex:
         V = list(ex.map(look, [p for _, p, _ in L], chunksize=16))
     A = [labels(s, p, l, crops) for s, p, l in L]

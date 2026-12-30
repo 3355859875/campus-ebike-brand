@@ -1,6 +1,6 @@
 """在 val 上评估整条流水线（模型 A → 裁剪 → 模型 B → 投票）：按品牌算 P、R、mAP50、mAP50-95，并记录速度。
 
-真值：data/labels/val 的车框 + data_brand/标注.json 里这辆车的品牌（裁剪图编号 = 原图名_b框序号）。
+真值：data/own/labels/val 的车框 + data/own_brand/标注.json 里这辆车的品牌（裁剪图编号 = 原图名_b框序号）。
 匹配和 AP 的算法直接用 Ultralytics 8.4.226 自己的（_match_iou、ap_per_class），和训练时报的指标口径一致。
 评估时模型 A 的置信度阈值用 --det-conf（默认 0.05，比接口的 0.25 低，让 PR 曲线完整；
 不用 0.001 是因为每个低分框都要再跑一次模型 B，太慢，而低于 0.05 的框对 AP 几乎没有贡献）。
@@ -10,7 +10,7 @@
   预测.json     每张图每个框的预测（框、品牌、分数、各品牌票数）
 
 用法（作业根目录）：
-  ~/.local/bin/uv run python src/eval_pipeline.py --model weights/final --out 结果/流水线评估_<日期>
+  ~/.local/bin/uv run python src/eval_pipeline.py --model weights/final --out 结果/方法一/流水线评估_<日期>
 """
 
 import argparse
@@ -35,10 +35,10 @@ IOUV = np.linspace(0.5, 0.95, 10)
 
 
 def ground_truth() -> dict:
-    ann = json.loads((ROOT / "data_brand" / "标注.json").read_text())["crops"]
+    ann = json.loads((ROOT / "data/own_brand" / "标注.json").read_text())["crops"]
     gt = {}
-    for img in sorted((ROOT / "data" / "images" / "val").glob("*.jpg")):
-        lines = [ln for ln in (ROOT / "data" / "labels" / "val" / f"{img.stem}.txt").read_text().splitlines() if ln.strip()]
+    for img in sorted((ROOT / "data" / "own" / "images" / "val").glob("*.jpg")):
+        lines = [ln for ln in (ROOT / "data" / "own" / "labels" / "val" / f"{img.stem}.txt").read_text().splitlines() if ln.strip()]
         im = load_image(img)
         H, W = im.shape[:2]
         rows = []
