@@ -68,7 +68,8 @@ def run_config(cfg: str, models: Path, imgs: list[Path], warmup: int, det_conf: 
     pipe = open_pipeline(models / name, device=device, backend=backend)
     if full_read:
         pipe.read_side = 0
-    second = getattr(pipe, "classifiers", None) or pipe.brands   # 第二段：方法二是整车分类，方法一是找车标
+    fast = getattr(pipe, "fast", None)      # 方法二的 OpenVINO 直接调用，自己计时
+    second = [] if fast else pipe.classifiers if hasattr(pipe, "fast") else pipe.brands   # 第二段：方法二是整车分类，方法一是找车标
     t_load = time.perf_counter() - t_load
     # 记下 Ultralytics 自己计的「网络推理」时间（GPU 上它会先同步再计时），用来把纯网络和前后处理分开
     net = {"ms": 0.0}
@@ -84,9 +85,11 @@ def run_config(cfg: str, models: Path, imgs: list[Path], warmup: int, det_conf: 
     for p in imgs:
         t = {}
         net["ms"] = 0.0
+        if fast:
+            fast.ms = 0.0
         preds[p.name] = pipe(p, det_conf=det_conf, timing=t)
         rows.append({k: (round(v * 1000, 2) if k != "车数" else v) for k, v in t.items()}
-                    | {"网络推理": round(net["ms"], 2), "图": p.name})
+                    | {"网络推理": round(net["ms"] + (fast.ms if fast else 0), 2), "图": p.name})
     # 接口口径：读图 + 推理 + 写 xml，整体计时（和 predict.py 一样）
     from predict import run_file, write_voc
     with tempfile.TemporaryDirectory() as td:
@@ -97,7 +100,7 @@ def run_config(cfg: str, models: Path, imgs: list[Path], warmup: int, det_conf: 
         api_ms = (time.perf_counter() - t0) / len(imgs) * 1000
     tot = [r["合计"] for r in rows]
     summary = {
-        "方案": cfg, "模型数（A/B）": f"{len(pipe.detectors)}/{len(second)}",
+        "方案": cfg, "模型数（A/B）": "{}/{}".format(*pipe.ensemble_size),
         "模型文件": {k: [p.name for p in v] for k, v in pipe.model_files.items()},
         "加载_s": round(t_load, 2), "图片数": len(imgs), "平均车数": round(st.mean(r["车数"] for r in rows), 2),
         "每张_ms": {"均值": round(st.mean(tot), 1), "中位数": round(st.median(tot), 1), "P90": round(pct(tot, 90), 1),

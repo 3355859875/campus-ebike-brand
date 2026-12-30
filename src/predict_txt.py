@@ -96,7 +96,7 @@ def main() -> None:
     pipe = open_pipeline(args.model, device=args.device, backend=args.backend)
     # 模型可能输出的品牌必须都在类别表里，否则跑到一半才发现
     if isinstance(pipe, WholePipeline):
-        brands = {n for m in pipe.classifiers for n in m.names.values()}
+        brands = pipe.brand_names
     else:
         brands = {brand_of(n) for m in pipe.brands for n in m.names.values()} | {UNKNOWN}
     if brands - cls.keys():
