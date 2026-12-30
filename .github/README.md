@@ -43,7 +43,8 @@ All rows use the same 531 photos (678 bikes), which were not used for training o
 - Most of the gain comes from more data. With the same 978 bikes, looking at the whole bike was worse than looking for logos.
 - v3.0 uses the same network size as v2.0. In cross-validation on two folds (1,446 bikes, single model), brand accuracy went from 62.9% to 66.9% with the new training recipe and cleaned labels, and to 68.5% with the teacher added. The teacher itself reaches 73.6%.
 - The classifiers learned to look at logos by themselves. When the logo was covered, 34.5% of the previously correct bikes stayed correct; when an equally large area elsewhere was covered, 98.6% did.
-- Speed on an Apple M4 is 107 ms per photo (INT8), against 157 ms for v1.0 in the same interleaved run. For the FP32 models, OpenVINO, reduced-size JPEG decoding, shared preprocessing and concurrent classifiers together cut the time from 152 ms to 90 ms. `src/bench_steps.py` reproduces this breakdown.
+- On an Intel i5-14600KF the submitted INT8 version takes 72 ms per photo, against 155 ms for v1.0. Starting from plain PyTorch code (232 ms), OpenVINO saves 63 ms, reduced-size JPEG decoding 47 ms, shared preprocessing 9 ms, running the three classifiers concurrently 14 ms and INT8 27 ms. `src/bench_steps.py` reproduces this breakdown.
+- INT8 does not help on an Apple M4 (107 ms, against 90 ms for FP32), because OpenVINO still runs the convolutions in floating point there.
 - One of the 531 photos was later found to duplicate a training photo that the first duplicate check had missed.
 
 ## Quick start
@@ -104,7 +105,6 @@ See [CHANGELOG.md](../CHANGELOG.md). Each release has a git tag, so `git switch 
 - Brands with few training photos (SUNRA, JINJIAN, LIMA) are recognised poorly.
 - `Other` and `Unknown` are often confused, and people disagree on them too.
 - When the logo is hidden, about two thirds of the bikes that were correct are no longer recognised. v3.0 depends on logos more than v2.0 did.
-- Speed of v3.0 has not been measured on an Intel CPU yet.
 
 ## License
 
