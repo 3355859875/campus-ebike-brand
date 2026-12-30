@@ -76,6 +76,7 @@ def main() -> None:
     ap.add_argument("-device", default=None, help="cpu / 0 / mps，默认自动")
     ap.add_argument("-backend", default="auto", choices=["auto", "openvino", "onnx", "pt"])
     ap.add_argument("-multi", action="store_true", help="每辆车交所有候选品牌，不只交投票结果")
+    ap.add_argument("-full-read", action="store_true", dest="full_read", help="方法二：大 JPEG 也读满原图，不按需解码（慢一些）")
     args = ap.parse_args()
 
     root, out = Path(args.dir), Path(args.out)
@@ -102,6 +103,8 @@ def main() -> None:
     if brands - cls.keys():
         sys.exit(f"{cls_file} 里没有这些品牌：{sorted(brands - cls.keys())}")
 
+    if args.full_read and isinstance(pipe, WholePipeline):
+        pipe.read_side = 0
     run = predict_multi if args.multi else (lambda pp, im, c: pp(im, det_conf=c))
     t0, lines, empty = time.perf_counter(), [], []
     for p in imgs:

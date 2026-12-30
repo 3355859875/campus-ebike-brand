@@ -18,12 +18,12 @@ from PIL import Image, ImageOps
 from pipeline_whole import square_crop
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT, PPT, WHOLE = ROOT / "report/图", ROOT / "report/展示PPT/图", ROOT / "结果/方法二-合并数据-20261230"
+OUT, PPT, WHOLE = ROOT / "report/图", ROOT / "report/展示PPT/图", ROOT / "结果/方法二-蒸馏-20261230"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 RED, GRAY, NAVY, INK, INK2 = "#d7263d", "#9aa1ac", "#1f4172", "#1c1e21", "#63676d"
 CN = dict(YADEA="雅迪", AIMA="爱玛", TAILG="台铃", NineBot="九号", Luyuan="绿源", NIU="小牛", Other="其他", Unknown="看不出", XDAO="小刀",
           SUNRA="新日", JINJIAN="金箭", LIMA="立马")
-FINAL = ["m-s-s0", "m-s-s1", "m-s-s2"]
+FINAL = ["kd-s0", "kd-s1", "kd-s2"]
 FONT = "font-family:'Arial Unicode MS','PingFang SC',sans-serif"
 
 
@@ -62,9 +62,9 @@ def cells(name, items, cols, w, cw, ih, th=62):
 # ---------------------------------------------------------------- 流程图（中英文各一份）
 T = {
     "zh": dict(use="使用", train="训练", photo="一张照片", a="模型 A：找车", a2="YOLO26n，输入 640", crop="整车裁剪", crop2="外扩 10%，补成正方形", b="模型 B：看整车认品牌", b2="YOLO26s × 3，输入 320",
-               avg="三份概率取平均", out="框 + 品牌 + 分数", out2="分数 = 框置信度 × 概率", d1="合并后的整张照片", d1s="2377 张，只标车框", d2="整车图 + 品牌答案", d2s="3178 辆，12 类，不标车标在哪", l1="训练模型 A", l2="训练模型 B，换 3 个随机种子", names=CN),
+               avg="三份概率取平均", out="框 + 品牌 + 分数", out2="分数 = 框置信度 × 概率", d1="合并后的整张照片", d1s="2377 张，只标车框", d2="整车图 + 品牌答案", d2s="3540 辆，不标车标在哪", l1="训练模型 A", l2="训练模型 B，教师 DINOv3 指导", names=CN),
     "en": dict(use="Inference", train="Training", photo="Input photo", a="Model A: find vehicles", a2="YOLO26n, input 640", crop="Whole-vehicle crop", crop2="10% margin, padded square", b="Model B: whole vehicle to brand", b2="YOLO26s-cls × 3, input 320",
-               avg="Average of 3 outputs", out="Box + brand + score", out2="score = box conf. × prob.", d1="Merged full photos", d1s="2377 photos, vehicle boxes only", d2="Vehicle crops + brand answer", d2s="3178 vehicles, 12 classes, no logo boxes", l1="train model A", l2="train model B with 3 random seeds",
+               avg="Average of 3 outputs", out="Box + brand + score", out2="score = box conf. × prob.", d1="Merged full photos", d1s="2377 photos, vehicle boxes only", d2="Vehicle crops + brand answer", d2s="3540 vehicles, no logo boxes", l1="train model A", l2="train model B, guided by a DINOv3 teacher",
                names=dict(zip(CN, CN))),
 }
 
@@ -76,7 +76,7 @@ def case():
         if r["s"] == "test" and r["d"] == "new" and r["c"] >= 0.3:
             p = dict(zip(r["names"], np.mean([r["p"][m] for m in FINAL], 0).tolist()))
             im.setdefault(r["im"], []).append((r["b"], r["c"], p))
-    want = [("YADEA", 0.44), ("AIMA", 0.79), ("XDAO", 0.70)]
+    want = [("YADEA", 0.32), ("AIMA", 0.73), ("XDAO", 0.77)]
     for k, v in im.items():
         v = sorted(v, key=lambda t: t[0][0])
         got = [(max(p, key=p.get), c * max(p.values())) for _, c, p in v]
@@ -175,8 +175,8 @@ def flow():
 
 
 def heat():
-    P = [("例-ebike_0403_b1", "TAILG", .95, .95), ("例-ebike_0206_b1", "AIMA", 1.00, .98), ("例-ebike_0270_b1", "XDAO", .94, .91), ("例-YADEA1", "YADEA", 1.00, .86),
-         ("例-LIMA1", "LIMA", 1.00, .48), ("例-Luyuan2", "Luyuan", .82, .39), ("例-NineBot3", "NineBot", .99, .18)]
+    P = [("例-ebike_0403_b1", "TAILG", .86, .84), ("例-ebike_0206_b1", "AIMA", .93, .75), ("例-ebike_0270_b1", "XDAO", .88, .86), ("例-YADEA1", "YADEA", .91, .26),
+         ("例-LIMA1", "LIMA", .90, .26), ("例-Luyuan2", "Luyuan", .59, .23), ("例-NineBot3", "NineBot", .90, .03)]
     items = [(PPT / f"{f}-原.jpg", CN[b], INK) for f, b, _, _ in P] + [(PPT / f"{f}-热.jpg", f"{p:.2f} → {max(p - d, 0):.2f}", RED) for f, b, p, d in P]
     cells("热力图案例", items, 7, 1240, 168, 168, 40)
 
@@ -194,7 +194,7 @@ def wrong():
     E = json.loads((WHOLE / "判错的车.json").read_text())
     V = {p.stem: p for p in (ROOT / "passed_yolo_val/images").iterdir()}
     it = []
-    for i in (0, 34, 14, 2, 5, 4, 18, 30, 20, 8, 28, 24):
+    for i in (1, 10, 0, 5, 6, 3, 8, 31, 28, 22, 24, 4):
         s, b, g, p, c = E[i]
         im = ImageOps.exif_transpose(Image.open(V[s])).convert("RGB")
         it.append((square_crop(im, b), f"实际 {CN[g]}<br><span style='color:{RED}'>判成 {CN[p]} {c:.2f}</span>", INK))

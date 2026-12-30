@@ -1,6 +1,6 @@
-"""方法二报告用的分析数据，全部从结果文件算，输出 结果/报告图数据-20261230/数据.json。
+"""方法二报告用的分析数据，全部从结果文件算，输出 结果/报告图数据-v3.0-20261230/数据.json。
 
-考卷：老师验证集里没有和任何训练图重复的 531 张 / 678 辆。方法一 = v1.0 提交版的预测；方法二 = 最终版（26s 三个平均）。
+考卷：老师验证集里没有和任何训练图重复的 531 张 / 678 辆。方法一 = v1.0 提交版的预测；方法二 = 最终版 v3.0（老师教出来的 26s 三个平均）。
 """
 
 import json
@@ -14,18 +14,20 @@ from eval_txt import corners, iou, read_gt, score
 from predict_txt import read_classes
 
 ROOT = Path(__file__).resolve().parents[1]
-RES, WHOLE = ROOT / "结果", ROOT / "结果/方法二-合并数据-20261230"
+RES, WHOLE, KD = ROOT / "结果", ROOT / "结果/方法二-合并数据-20261230", ROOT / "结果/方法二-蒸馏-20261230"
+OUT = RES / "报告图数据-v3.0-20261230"
 N = list(read_classes(ROOT / "test_images/classes.txt"))
-FINAL = ["m-s-s0", "m-s-s1", "m-s-s2"]
+FINAL = ["kd-s0", "kd-s1", "kd-s2"]
 
 
 def load():
     keep = set((WHOLE / "考卷-531张.txt").read_text().split("\n"))
     gt = [g for g in read_gt(ROOT / "passed_yolo_val") if g[0] in keep]
     cars = {"new": defaultdict(list), "old": defaultdict(list)}
-    for r in json.loads((WHOLE / "逐框概率.json").read_text()):
+    old = [r for r in json.loads((WHOLE / "逐框概率.json").read_text()) if r["d"] == "old"]        # 原来的找车模型，只用它的框
+    for r in json.loads((KD / "逐框概率.json").read_text()) + old:
         if r["s"] == "val" and r["im"] in keep:
-            p = np.mean([r["p"][m] for m in FINAL], 0)
+            p = np.mean([r["p"][m] for m in (FINAL if r["d"] == "new" else ["m-s-s0"])], 0)
             q = np.zeros(12)
             for n, v in zip(r["names"], p):
                 q[N.index(n)] = v
@@ -109,7 +111,7 @@ def main():
     size = [{"段": [a, b], "车": int(m.sum()), "方法一": float(hb[m].mean()), "方法二": float(hf[m].mean())}
             for a, b in zip(edges, edges[1:]) if (m := (area >= a) & (area < b)).sum()]
     conf = np.array([np.nan if x is None else x[2].max() for x in mf])
-    ce = [0, .4, .6, .8, .9, .97, 1.01]
+    ce = [0, .4, .6, .8, .9, 1.01]
     rel = [{"段": [a, b], "车": int(m.sum()), "平均概率": float(conf[m].mean()), "判对": float(hf[m].mean())}
            for a, b in zip(ce, ce[1:]) if (m := (conf >= a) & (conf < b)).sum()]
     box = {}
@@ -130,8 +132,11 @@ def main():
         "核对": {"判对_方法二": float(hf.mean()), "判对_方法一": float(hb.mean()), "mAP50_方法二": ap50(final, gt), "mAP50_方法一": ap50(basem, gt)},
         "其他类里判对": {"方法一": float(hb[y == O].mean()), "方法二": float(hf[y == O].mean())},
     }
-    (RES / "报告图数据-20261230/数据.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    OUT.mkdir(exist_ok=True)
+    (OUT / "数据.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
     print(json.dumps({k: v for k, v in out.items() if k != "混淆"}, ensure_ascii=False))
+    wrong = [[g[0], x[0], N[g[1]], N[int(x[2].argmax())], float(x[2].max())] for g, x in zip(gt, mf) if x is not None and x[2].argmax() != g[1]]
+    (KD / "判错的车.json").write_text(json.dumps(sorted(wrong, key=lambda t: -t[4]), ensure_ascii=False))
     M = np.array(out["混淆"]["方法二"])
     print("方法二主要混淆", sorted(((int(M[i, j]), N[i], (N + ["没框到"])[j]) for i in range(12) for j in range(13) if i != j and M[i, j] >= 6), reverse=True))
 

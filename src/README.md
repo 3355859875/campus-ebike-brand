@@ -34,6 +34,8 @@ uv run python src/export_brand.py
 | `foundation_probe.py` | 冻结 DINOv3 / DINOv2 + 线性分类，先看大模型的特征够不够用 |
 | `train_foundation.py` | 微调 DINOv3 认品牌（老师模型），五折和 `cv_labels.py` 相同 |
 | `distill.py` | 用微调好的 DINOv3 教 YOLO26s（学生模型）；`--alpha 0` 是不用老师的对照 |
+| `student_to_pt.py` | 把 `distill.py` 的权重转成 Ultralytics 的 `cls-*.pt` |
+| `eval_brand_swap.py` | 找车模型不变、只换品牌模型时，比较新旧两版并给出 95% 区间 |
 | `eval_det_cv.py` | 找车模型的五折成绩（只看框） |
 | `augment_brand.yaml` | 模型 B 的旧参数（对照组用过，留作复现） |
 
@@ -58,7 +60,7 @@ uv run python src/plot_training.py <训练结果目录>
 | `eval_txt.py` | 按评测页的规则（Pascal VOC 匹配）在本地给上面的 txt 打分 |
 
 ```bash
-uv run python src/predict.py -dir <图片目录> -model weights/whole_int8 -out <输出目录> [-backend openvino]
+uv run python src/predict.py -dir <图片目录> -model weights/v3.0_int8 -out <输出目录> [-backend openvino]
 ```
 
 模型目录的约定：
@@ -67,7 +69,8 @@ uv run python src/predict.py -dir <图片目录> -model weights/whole_int8 -out 
 weights/final/          detect.pt、brand.pt，以及导出的 detect_openvino_model/、brand_openvino_model/
 weights/final_int8/     INT8 量化的 OpenVINO 模型
 weights/whole/          方法二：detect.pt、cls-s<种子>.pt × 3，以及 OpenVINO 模型
-weights/whole_int8/     方法二的 INT8 版本（现在交的）
+weights/v3.0_int8/      方法二 v3.0 的 INT8 版本（现在交的）
+weights/whole_int8/     方法二 v2.0 的 INT8 版本
 weights/ensemble/       detect-s<种子>.pt × 4、brand-s<种子>.pt × 4，以及各自的 OpenVINO 模型
 weights/ensemble_int8/  集成的 INT8 版本
 ```

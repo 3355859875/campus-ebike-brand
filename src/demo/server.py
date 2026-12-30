@@ -39,9 +39,9 @@ SHOW_FEAT = 0.10          # 置信度 ≥ 这个的特征都显示出来（低�
 DISPLAY_SIDE = 1600       # 返回给网页的大图长边
 CROP_SIDE = 520           # 返回给网页的裁剪图长边
 SAMPLES = ["ebike_0018", "ebike_0026", "ebike_0002", "ebike_0455", "ebike_0462", "ebike_0466", "ebike_0191", "ebike_0452"]   # 方法二训练没用过的
-MODEL_NAMES = {"whole_int8": "方法二 · INT8", "whole": "方法二", "final": "方法一 · 单模型", "ensemble": "方法一 · 4 种子集成",
+MODEL_NAMES = {"v3.0_int8": "方法二 · INT8", "v3.0": "方法二", "whole_int8": "方法二 v2.0 · INT8", "whole": "方法二 v2.0", "final": "方法一 · 单模型", "ensemble": "方法一 · 4 种子集成",
                "final_int8": "方法一 · INT8", "ensemble_int8": "方法一 · 集成 INT8"}
-DEFAULT = "whole_int8"
+DEFAULT = "v3.0_int8"
 BACKEND_NAMES = {"openvino": "OpenVINO", "onnx": "ONNX", "pt": "PyTorch"}
 
 app = FastAPI(title="校园电瓶车品牌识别 Demo")

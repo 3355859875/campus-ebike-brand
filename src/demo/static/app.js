@@ -46,7 +46,7 @@ async function init() {
     const n = m.detect > 1 || m.brand > 1 ? `${m.name}（A×${m.detect} + B×${m.brand}）` : m.name;
     sel.append(el("option", { value: m.id }, n));
   }
-  sel.value = models.some((m) => m.id === "whole_int8") ? "whole_int8" : models[0]?.id;
+  sel.value = models.some((m) => m.id === "v3.0_int8") ? "v3.0_int8" : models[0]?.id;
   fillBackends();
   sel.addEventListener("change", () => { fillBackends(); run(); });
   $("#backend").addEventListener("change", run);

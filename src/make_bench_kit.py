@@ -23,12 +23,13 @@ OUT = ROOT / "dist" / "ebike_bench"
 CODE = ["pipeline.py", "pipeline_whole.py", "brand_vote.py", "predict.py", "sysinfo.py", "bench.py"]
 MODELS = {"whole": ["*_openvino_model", "*.pt"], "whole_int8": ["*_openvino_model"],   # 方法二（现在交的）
           "final": ["*_openvino_model"], "final_int8": ["*_openvino_model"]}             # 方法一，对照
+SOURCE = {"whole": "v3.0", "whole_int8": "v3.0_int8"}      # 包里的方案名不变，权重用现在交的 v3.0
 UV = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
 
 
 def copy_models() -> None:
     for name, pats in MODELS.items():
-        src, dst = ROOT / "weights" / name, OUT / "models" / name
+        src, dst = ROOT / "weights" / SOURCE.get(name, name), OUT / "models" / name
         dst.mkdir(parents=True)
         for pat in pats:
             for p in sorted(src.glob(pat)):

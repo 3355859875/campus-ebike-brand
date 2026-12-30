@@ -24,7 +24,8 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
 ROOT = Path(__file__).resolve().parents[1]
 OUT, RES = ROOT / "report/图", ROOT / "结果"
-WHOLE = RES / "方法二-合并数据-20261230"
+WHOLE, KD = RES / "方法二-合并数据-20261230", RES / "方法二-蒸馏-20261230"      # 前五组 / 最终版 v3.0
+DATA = RES / "报告图数据-v3.0-20261230/数据.json"
 RED, PINK, GRAY, DARK, NAVY, INK, INK2, GRID = "#d7263d", "#f3b6be", "#9aa1ac", "#59616e", "#1f4172", "#1c1e21", "#63676d", "#e6e8eb"
 CN = dict(YADEA="雅迪", AIMA="爱玛", TAILG="台铃", NineBot="九号", Luyuan="绿源", NIU="小牛", Other="其他", Unknown="看不出", XDAO="小刀",
           SUNRA="新日", JINJIAN="金箭", LIMA="立马")
@@ -153,8 +154,12 @@ def train():
     save(fig, "训练过程")
 
 
+def final():
+    return next(q for q in jload(KD / "验证集成绩.json")["成绩"] if q["name"] == "v3" and q["sub"] == 531)
+
+
 def groups():
-    """五组设置 → 每个指标的各次训练结果。"""
+    """六组设置 → 每个指标的各次训练结果。"""
     Q = {(q["name"], q["sub"]): q for q in jload(WHOLE / "验证集成绩.json")}
     o = jload(RES / "品牌分类对比-20261230/结果.json")
     K = ("acc", "map50", "map")
@@ -163,19 +168,19 @@ def groups():
     ours = np.array(o["runs"]["ours-n"])
     return [("方法一：找车标", one(o["base"])), ("换方法：看整车", [ours[:, 0].tolist(), ours[:, 2].tolist(), ours[:, 3].tolist()]),
             ("换数据：合并数据", many([Q[f"old/m-n-s{i}", 531] for i in range(3)])), ("换找车：重新训练", many([Q[f"new/m-n-s{i}", 531] for i in range(3)])),
-            ("最终版：26s 三个平均", one(Q["new/s平均", 531]))]
+            ("换网络：26s 三个平均", one(Q["new/s平均", 531])), ("最终版：加教师模型", one(final()))]
 
 
 def main_result():
-    G, D = groups(), jload(RES / "报告图数据-20261230/数据.json")["自助法"]
-    fig, ax = plt.subplots(1, 3, figsize=(8, 2.9), sharey=True, constrained_layout=True)
+    G, D = groups(), jload(DATA)["自助法"]
+    fig, ax = plt.subplots(1, 3, figsize=(8, 3.3), sharey=True, constrained_layout=True)
     for j, (t, f, ci) in enumerate((("品牌判对率", "{:.1%}", "判对"), ("mAP50", "{:.3f}", "mAP50"), ("mAP50-95", "{:.3f}", None))):
         a = ax[j]
         m = [np.mean(g[1][j]) for g in G]
-        a.plot(m, range(5), color=GRID, lw=2, zorder=0)
+        a.plot(m, range(6), color=GRID, lw=2, zorder=0)
         for i, (n, v) in enumerate(G):
-            c = RED if i == 4 else GRAY if i == 0 else DARK
-            if i in (0, 4) and ci:
+            c = RED if i == 5 else GRAY if i == 0 else DARK
+            if i in (0, 5) and ci:
                 a.plot(D[f"{ci}_{'方法二' if i else '方法一'}"], [i, i], color=c, lw=2, alpha=0.55, zorder=1)
             if len(v[j]) > 1:
                 a.scatter(v[j], [i] * len(v[j]), color=c, s=15, alpha=0.5, zorder=2, linewidths=0)
@@ -185,16 +190,15 @@ def main_result():
         lo, hi = a.get_xlim()
         a.set_xlim(lo - 0.02, hi + 0.02)
         grid(a, "x")
-    ax[0].set_yticks(range(5), [g[0] for g in G])
-    ax[0].set_ylim(4.45, -0.75)
+    ax[0].set_yticks(range(6), [g[0] for g in G])
+    ax[0].set_ylim(5.45, -0.75)
     ax[0].xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, 0))
     save(fig, "主结果")
 
 
 def brand_ap():
-    Q = {(q["name"], q["sub"]): q for q in jload(WHOLE / "验证集成绩.json")}
-    f, b = Q["new/s平均", 531]["ap"], jload(RES / "品牌分类对比-20261230/结果.json")["base"]["ap"]
-    D = jload(RES / "报告图数据-20261230/数据.json")
+    f, b = final()["ap"], jload(RES / "品牌分类对比-20261230/结果.json")["base"]["ap"]
+    D = jload(DATA)
     own, mer = counts()
     ks = sorted(CN, key=lambda k: f[k] - b[k])
     fig, ax = plt.subplots(1, 2, figsize=(8, 3.9), gridspec_kw={"width_ratios": [1.35, 1]}, constrained_layout=True)
@@ -210,7 +214,7 @@ def brand_ap():
     a.set_xlabel("AP50（括号里是评测集中的车数）")
     a.scatter([], [], color=GRAY, s=52, label="方法一")
     a.scatter([], [], color=RED, s=52, label="方法二最终版")
-    a.legend(loc="lower right")
+    a.legend(loc="lower right", bbox_to_anchor=(1.01, 0.99), ncol=2, borderaxespad=0, columnspacing=1, handletextpad=0.1)
     a.set_title("(a) 各类别的 AP50")
     grid(a, "x")
     a = ax[1]
@@ -218,7 +222,7 @@ def brand_ap():
     x, y = np.array([mer[k] for k in kk]), np.array([f[k] for k in kk])
     a.scatter(x, y, color=RED, s=46, zorder=3)
     a.scatter([mer["Other"], mer["Unknown"]], [f["Other"], f["Unknown"]], facecolor="white", edgecolor=RED, s=46, zorder=3)
-    off = {"雅迪": (-8, 7), "爱玛": (2, -14), "小刀": (6, 5), "台铃": (6, 4), "九号": (6, 3), "小牛": (6, 3), "其他": (6, -12), "看不出": (6, 4)}
+    off = {"雅迪": (-8, 7), "爱玛": (2, -14), "小刀": (6, 5), "台铃": (6, 4), "九号": (6, 3), "小牛": (6, 3), "其他": (6, -12), "看不出": (6, 4), "金箭": (-8, -14), "立马": (6, 5)}
     for k in CN:
         a.annotate(CN[k], (mer[k], f[k]), xytext=off.get(CN[k], (6, 3)), textcoords="offset points", fontsize=8.8, color=INK)
     r = np.corrcoef(np.log10(x), y)[0, 1]
@@ -240,7 +244,7 @@ def brand_ap():
 
 
 def confusion():
-    D = jload(RES / "报告图数据-20261230/数据.json")
+    D = jload(DATA)
     N, ks = D["类别"], sorted((k for k in CN if k not in ("Other", "Unknown")), key=lambda k: -D["每类车数"][k]) + ["Other", "Unknown"]
     fig, ax = plt.subplots(1, 2, figsize=(8.8, 4.2), constrained_layout=True, sharey=True)
     for a, n, c in ((ax[0], "方法一", "#4a525c"), (ax[1], "方法二", RED)):
@@ -265,7 +269,7 @@ def confusion():
 
 
 def analysis():
-    D = jload(RES / "报告图数据-20261230/数据.json")
+    D = jload(DATA)
     fig, m = plt.subplot_mosaic([["a", "a"], ["b", "c"]], figsize=(8, 5.3), constrained_layout=True, height_ratios=[0.8, 1])
     ax = [m[k] for k in "abc"]
     a = ax[0]
@@ -314,7 +318,7 @@ def analysis():
 
 
 def locate():
-    D = jload(RES / "报告图数据-20261230/数据.json")["找车AP"]
+    D = jload(DATA)["找车AP"]
     x = np.linspace(.5, .95, 10)
     fig, a = plt.subplots(figsize=(4.9, 3))
     for (n, v), c in zip(D.items(), (GRAY, RED)):
@@ -330,7 +334,7 @@ def locate():
 
 
 def cover():
-    D = jload(WHOLE / "挡车标测试.json")
+    D = jload(KD / "挡车标测试.json")
     R, S = D["每辆车"], D["汇总"]
     fig, m = plt.subplot_mosaic([["a", "b"], ["c", "c"]], figsize=(8, 5.6), constrained_layout=True, height_ratios=[1.15, 1])
     ax = [m[k] for k in "abc"]
@@ -365,7 +369,7 @@ def cover():
         a.scatter(m[0], i, color=RED, s=48, zorder=2, label="挡车标" if i == 0 else None)
         a.scatter(m[1], i, color=GRAY, s=48, zorder=2, label="挡别处" if i == 0 else None)
     a.set_yticks(range(len(L)), [n for n, _ in L[::-1]])
-    a.set_ylim(-0.6, len(L) + 0.15)
+    a.set_ylim(-0.6, len(L) + 0.6)
     a.set_xlim(0, 1.02)
     a.set_xlabel("正确品牌的平均概率")
     a.legend(loc="upper left", ncol=2)
@@ -376,16 +380,16 @@ def cover():
 
 def speed():
     def get(sub, cfg):
-        for f in sorted((RES / "测速-方法二-20261230" / sub).glob("*.json")):
+        for f in sorted((RES / "测速-v3.0-20261230" / sub).glob("*.json")):
             for r in jload(f)["结果"]:
                 if r["方案"] == cfg:
                     return [r["分段均值_ms"][k] for k in ("读图", "模型A", "裁剪与模型B")]
         raise SystemExit(f"没有 {sub} {cfg}")
 
     L = [("方法一 · FP32", get("", "final:openvino"), 0), ("方法一 · INT8", get("", "final_int8:openvino"), 0),
-         ("方法二 · FP32，读满原图", get("读满原图", "whole:openvino"), 1), ("方法二 · INT8，读满原图", get("读满原图", "whole_int8:openvino"), 1),
-         ("方法二 · PyTorch，按需解码", get("PyTorch", "whole:pt"), 1), ("方法二 · FP32，按需解码", get("", "whole:openvino"), 1), ("方法二 · INT8，按需解码", get("", "whole_int8:openvino"), 1)]
-    fig, a = plt.subplots(figsize=(8, 3.1))
+         ("方法二 · FP32，读满原图", get("读满原图", "v3.0:openvino"), 1), ("方法二 · INT8，读满原图", get("读满原图", "v3.0_int8:openvino"), 1),
+         ("方法二 · FP32，按需解码", get("", "v3.0:openvino"), 1), ("方法二 · INT8，按需解码", get("", "v3.0_int8:openvino"), 1)]
+    fig, a = plt.subplots(figsize=(8, 2.8))
     for i, (n, v, me) in enumerate(L[::-1]):
         x = 0
         for w, c in zip(v, ("#e8a5ad", "#e06274", RED) if me else ("#d3d7dc", "#b4bac3", GRAY)):
@@ -400,7 +404,54 @@ def speed():
     save(fig, "速度")
 
 
-FIGS = {"速度": speed, "合并数据": data, "训练过程": train, "主结果": main_result, "各品牌AP": brand_ap, "混淆矩阵": confusion, "错误分析": analysis, "找车定位": locate, "挡车标测试": cover}
+def distill():
+    """老师教学生：交叉验证里没见过的车，按原标注算。"""
+    B = RES / "数据清洗-20261230"
+
+    def L(pat, folds):
+        d = {}
+        for f in folds:
+            d.update(jload(next(B.glob(pat.replace("#", str(f))))))
+        return d
+
+    def hit(d):
+        y = np.array([v["y"] for v in d.values()])
+        return y, np.array([max(v["p"], key=v["p"].get) == v["y"] for v in d.values()])
+
+    S = [("原来的做法", "交叉验证-原始/cls-s-s0-f#.json", GRAY), ("换训练设置\n清洗标注", "蒸馏/kd-yolo26s-cls-320-a0-s0-f#.json", DARK),
+         ("再加教师\n（最终做法）", "蒸馏/kd-yolo26s-cls-320-a0.7-s0-f#.json", RED), ("教师自己\nDINOv3-B", "交叉验证-老师/清洗后/*-s0-f#.json", NAVY)]
+    fig, ax = plt.subplots(1, 2, figsize=(8, 3.6), gridspec_kw={"width_ratios": [1, 1.05]}, constrained_layout=True)
+    a = ax[0]
+    m = []
+    for i, (n, p, c) in enumerate(S):
+        m.append(hit(L(p, (0, 1)))[1].mean() * 100)
+        a.scatter([i] * 2, [hit(L(p, (f,)))[1].mean() * 100 for f in (0, 1)], color=c, s=16, alpha=0.55, linewidths=0)
+        a.scatter(i, m[-1], color=c, s=70, zorder=3, edgecolor="white")
+        a.annotate(f"{m[-1]:.1f}", (i, m[-1]), xytext=(9, -3), textcoords="offset points", fontsize=9.5, color=c)
+    a.plot(range(3), m[:3], color=GRID, lw=2, zorder=0)
+    a.set_xticks(range(4), [s[0] for s in S], fontsize=8.3)
+    a.set_xlim(-0.45, 3.65)
+    a.set_ylabel("判对率 %")
+    a.set_title("(a) 同样大小的 26s，一步步改")
+    grid(a, "y")
+    (y, h), (y2, h2) = hit(L(S[0][1], range(5))), hit(L(S[3][1], range(5)))
+    a, ks = ax[1], sorted(CN, key=lambda b: h2[y2 == b].mean() - h[y == b].mean())
+    for i, b in enumerate(ks):
+        u, v = h[y == b].mean() * 100, h2[y2 == b].mean() * 100
+        a.plot([u, v], [i, i], color="#c5d0e0", lw=4, solid_capstyle="round", zorder=1)
+        a.scatter(u, i, color=GRAY, s=44, zorder=2, label="26s，原来的做法" if not i else None)
+        a.scatter(v, i, color=NAVY, s=44, zorder=2, label="教师 DINOv3-B" if not i else None)
+    a.set_yticks(range(12), [f"{CN[b]}（{int((y == b).sum())} 辆）" for b in ks])
+    a.set_xlim(0, 100)
+    a.set_xlabel("判对率 %")
+    a.legend(loc="lower right", bbox_to_anchor=(1.01, 0.99), ncol=2, fontsize=8, borderaxespad=0, columnspacing=0.8, handletextpad=0.1)
+    a.set_title("(b) 逐类对比")
+    grid(a, "x")
+    save(fig, "教师指导")
+    print("两折合计", [round(x, 2) for x in m], "五折", h.mean(), h2.mean(), {b: (round(h[y == b].mean(), 2), round(h2[y2 == b].mean(), 2)) for b in ks})
+
+
+FIGS = {"教师指导": distill, "速度": speed, "合并数据": data, "训练过程": train, "主结果": main_result, "各品牌AP": brand_ap, "混淆矩阵": confusion, "错误分析": analysis, "找车定位": locate, "挡车标测试": cover}
 
 if __name__ == "__main__":
     setup()
