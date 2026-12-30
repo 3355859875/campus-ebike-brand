@@ -10,3 +10,5 @@ if [ ! -x "$UV" ]; then
 fi
 "$UV" sync --frozen
 "$UV" run --frozen python src/bench.py "$@"
+"$UV" run --frozen python src/bench_steps.py
+echo "全部测完。把 results 文件夹里新生成的 bench_ 和 steps_ 开头的文件都发回来。"

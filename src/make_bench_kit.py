@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 KIT_SRC = ROOT / "src" / "bench_kit"
 OUT = ROOT / "dist" / "ebike_bench"
-CODE = ["pipeline.py", "pipeline_whole.py", "brand_vote.py", "predict.py", "sysinfo.py", "bench.py"]
+CODE = ["pipeline.py", "pipeline_whole.py", "brand_vote.py", "predict.py", "sysinfo.py", "bench.py", "bench_steps.py"]
 MODELS = {"whole": ["*_openvino_model", "*.pt"], "whole_int8": ["*_openvino_model"],   # 方法二（现在交的）
           "final": ["*_openvino_model"], "final_int8": ["*_openvino_model"]}             # 方法一，对照
 SOURCE = {"whole": "v3.0", "whole_int8": "v3.0_int8"}      # 包里的方案名不变，权重用现在交的 v3.0

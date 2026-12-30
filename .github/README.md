@@ -43,7 +43,7 @@ All rows use the same 531 photos (678 bikes), which were not used for training o
 - Most of the gain comes from more data. With the same 978 bikes, looking at the whole bike was worse than looking for logos.
 - v3.0 uses the same network size as v2.0. In cross-validation on two folds (1,446 bikes, single model), brand accuracy went from 62.9% to 66.9% with the new training recipe and cleaned labels, and to 68.5% with the teacher added. The teacher itself reaches 73.6%.
 - The classifiers learned to look at logos by themselves. When the logo was covered, 34.5% of the previously correct bikes stayed correct; when an equally large area elsewhere was covered, 98.6% did.
-- Speed on an Apple M4 is 114 ms per photo (INT8), against 164 ms for v1.0 in the same run.
+- Speed on an Apple M4 is 107 ms per photo (INT8), against 157 ms for v1.0 in the same interleaved run. For the FP32 models, OpenVINO, reduced-size JPEG decoding, shared preprocessing and concurrent classifiers together cut the time from 152 ms to 90 ms. `src/bench_steps.py` reproduces this breakdown.
 - One of the 531 photos was later found to duplicate a training photo that the first duplicate check had missed.
 
 ## Quick start

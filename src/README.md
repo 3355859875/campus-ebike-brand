@@ -34,6 +34,7 @@ uv run python src/export_brand.py
 | `foundation_probe.py` | 冻结 DINOv3 / DINOv2 + 线性分类，先看大模型的特征够不够用 |
 | `train_foundation.py` | 微调 DINOv3 认品牌（老师模型），五折和 `cv_labels.py` 相同 |
 | `distill.py` | 用微调好的 DINOv3 教 YOLO26s（学生模型）；`--alpha 0` 是不用老师的对照 |
+| `bench_steps.py` | 逐步叠加各项推理优化，各版本轮流计时；测速包会自动跑 |
 | `student_to_pt.py` | 把 `distill.py` 的权重转成 Ultralytics 的 `cls-*.pt` |
 | `eval_brand_swap.py` | 找车模型不变、只换品牌模型时，比较新旧两版并给出 95% 区间 |
 | `eval_det_cv.py` | 找车模型的五折成绩（只看框） |

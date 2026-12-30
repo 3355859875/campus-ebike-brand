@@ -378,30 +378,68 @@ def cover():
     save(fig, "挡车标测试")
 
 
-def speed():
-    def get(sub, cfg):
-        for f in sorted((RES / "测速-v3.0-20261230" / sub).glob("*.json")):
-            for r in jload(f)["结果"]:
-                if r["方案"] == cfg:
-                    return [r["分段均值_ms"][k] for k in ("读图", "模型A", "裁剪与模型B")]
-        raise SystemExit(f"没有 {sub} {cfg}")
+def _steps():
+    return jload(sorted((RES / "测速-优化拆分-20261230/含方法一").glob("*.json"))[-1])
 
-    L = [("方法一 · FP32", get("", "final:openvino"), 0), ("方法一 · INT8", get("", "final_int8:openvino"), 0),
-         ("方法二 · FP32，读满原图", get("读满原图", "v3.0:openvino"), 1), ("方法二 · INT8，读满原图", get("读满原图", "v3.0_int8:openvino"), 1),
-         ("方法二 · FP32，按需解码", get("", "v3.0:openvino"), 1), ("方法二 · INT8，按需解码", get("", "v3.0_int8:openvino"), 1)]
-    fig, a = plt.subplots(figsize=(8, 2.8))
-    for i, (n, v, me) in enumerate(L[::-1]):
-        x = 0
+
+def speed():
+    S = {s["版本"]: s["均值_ms"] for s in _steps()["步骤"]}
+    L = [("方法一，FP32", "方法一 FP32", 0), ("方法一，INT8", "方法一 INT8", 0), ("方法二，PyTorch 基本写法", "PyTorch 原样", 1), ("+ 换成 OpenVINO", "换成 OpenVINO", 1),
+         ("+ 按需解码", "大图按需解码", 1), ("+ 共用预处理、直接调用", "直接调用", 1), ("+ 三个模型同时计算", "三个同时算", 1), ("+ INT8（提交版）", "INT8", 1)]
+    fig, a = plt.subplots(figsize=(8, 3.5))
+    for i, (n, k, me) in enumerate(L[::-1]):
+        x, y = 0, i + (0.35 if i > 5 else 0)
+        v = [S[k][q] for q in ("读图", "模型A", "裁剪与模型B")]
         for w, c in zip(v, ("#e8a5ad", "#e06274", RED) if me else ("#d3d7dc", "#b4bac3", GRAY)):
-            a.barh(i, w, left=x, color=c, height=0.62, edgecolor="white")
-            a.text(x + w / 2, i, f"{w:.0f}", ha="center", va="center", fontsize=8.8, color="white" if c in (RED, "#e06274", GRAY) else INK)
+            a.barh(y, w, left=x, color=c, height=0.64, edgecolor="white")
+            a.text(x + w / 2, y, f"{int(w + 0.5)}", ha="center", va="center", fontsize=8.8, color="white" if c in (RED, "#e06274", GRAY) else INK)
             x += w
-        a.text(x + 2, i, f"{x:.0f}", va="center", fontsize=9.5, color=RED if me else DARK)
-    a.set_yticks(range(len(L)), [n for n, _, _ in L[::-1]])
+        a.text(x + 1.5, y, f"{S[k]['合计']:.0f}", va="center", fontsize=9.5, color=RED if me else DARK)
+    a.set_yticks([i + (0.35 if i > 5 else 0) for i in range(len(L))], [n for n, _, _ in L[::-1]])
     a.set_xlabel("每张图的平均耗时（毫秒）：由浅到深依次是读图、找车、裁剪与认品牌")
-    a.set_xlim(0, 180)
+    a.set_xlim(0, 175)
     grid(a, "x")
     save(fig, "速度")
+
+
+def quant():
+    Q = jload(ROOT / "report/展示PPT/性能数据.json")["量化"]
+    S = {s["版本"]: s for s in _steps()["步骤"]}
+    old = {r["方案"]: r["分段均值_ms"]["模型A"] for r in jload(next((RES / "测速_i5-14600KF_20261208").glob("*.json")))["结果"]}
+    amd = {r["方案"]: r["分段均值_ms"]["模型A"] for r in jload(next((RES / "测速-方法二-20261230/AMD-7840H").rglob("*.json")))["结果"]}
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(8, 2.6), gridspec_kw={"width_ratios": [1.05, 1, 1.05]})
+    h = np.array(Q["直方图"]) / sum(Q["直方图"]) * 100
+    a.bar(np.linspace(-125, 125, 51), h, width=4.6, color=RED)
+    a.set_xlabel("量化后的整数")
+    a.set_ylabel("占全部权重（%）")
+    a.set_title("(a) 品牌模型的权重")
+    grid(a, "y")
+    M = [("Intel i5", old["final:openvino"], old["final_int8:openvino"]), ("AMD R7", amd["whole:openvino"], amd["whole_int8:openvino"]),
+         ("Apple M4", S["三个同时算"]["均值_ms"]["模型A"], S["INT8"]["均值_ms"]["模型A"])]
+    for i, (_, x, y) in enumerate(M):
+        for d, v, col in ((-0.19, x, GRAY), (0.19, y, RED)):
+            b.bar(i + d, v, 0.36, color=col, label=(["FP32", "INT8"][d > 0]) if i == 0 else None)
+            b.text(i + d, v + 0.4, f"{v:.0f}", ha="center", fontsize=8.8, color=INK)
+    b.set_xticks(range(3), [m[0] for m in M])
+    b.set_ylim(0, 33)
+    b.set_ylabel("找车耗时（毫秒）")
+    b.legend(loc="upper left", ncol=2, columnspacing=1)
+    b.set_title("(b) 同一个找车网络")
+    grid(b, "y")
+    ver = ["PyTorch 原样", "换成 OpenVINO", "大图按需解码", "直接调用", "三个同时算"]
+    for big, col, n in ((True, RED, "大照片（28 张）"), (False, GRAY, "小照片（38 张）")):
+        v = [np.mean([r["合计"] for r in S[k]["逐张"] if (r["短边"] >= 2560) == big]) for k in ver]
+        c.plot(range(5), v, "-o", color=col, ms=4.5, label=n)
+        for i in (0, 4):
+            c.text(i, v[i] + (7 if big else -22), f"{v[i]:.0f}", ha="center", fontsize=8.8, color=col if big else DARK)
+    c.set_xticks(range(5), ["基本", "+OV", "+解码", "+直调", "+同时"], fontsize=8.5)
+    c.set_ylim(0, 245)
+    c.set_ylabel("每张耗时（毫秒）")
+    c.legend(loc="upper right")
+    c.set_title("(c) 照片大小的影响")
+    grid(c, "y")
+    fig.tight_layout(w_pad=1.6)
+    save(fig, "量化与读图")
 
 
 def distill():
@@ -451,7 +489,7 @@ def distill():
     print("两折合计", [round(x, 2) for x in m], "五折", h.mean(), h2.mean(), {b: (round(h[y == b].mean(), 2), round(h2[y2 == b].mean(), 2)) for b in ks})
 
 
-FIGS = {"教师指导": distill, "速度": speed, "合并数据": data, "训练过程": train, "主结果": main_result, "各品牌AP": brand_ap, "混淆矩阵": confusion, "错误分析": analysis, "找车定位": locate, "挡车标测试": cover}
+FIGS = {"教师指导": distill, "速度": speed, "量化与读图": quant, "合并数据": data, "训练过程": train, "主结果": main_result, "各品牌AP": brand_ap, "混淆矩阵": confusion, "错误分析": analysis, "找车定位": locate, "挡车标测试": cover}
 
 if __name__ == "__main__":
     setup()

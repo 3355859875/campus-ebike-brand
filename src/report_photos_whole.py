@@ -69,6 +69,17 @@ T = {
 }
 
 
+def inside():
+    """品牌模型内部：真实的中间特征图（由 展示PPT/工具/assets5.py 生成）。"""
+    L = [("内-输入", "输入", "320×320×3"), ("内-层0-0", "第 1 段", "160×160×32"), ("内-层2-1", "第 2 段", "80×80×128"), ("内-层4-1", "第 3 段", "40×40×256"),
+         ("内-层6-0", "第 4 段", "20×20×256"), ("内-层9-0", "第 5 段", "10×10×512"), ("内-汇总", "叠回原图", "对「立马」的贡献")]
+    b = "<div style='display:flex;justify-content:space-between'>"
+    for f, a, c in L:
+        b += (f"<div style='width:168px'><img src='{uri(PPT / (f + '.jpg'))}' style='width:168px;height:168px;border-radius:5px;image-rendering:pixelated'>"
+              f"<div style='text-align:center;font-size:19px;line-height:25px;padding-top:5px'>{a}<br><span style='color:{INK2};font-size:17px'>{c}</span></div></div>")
+    pdf("品牌模型内部", b + "</div>", 1240, 228)
+
+
 def case():
     """测试集里的一张图：最终版给出的框和概率。"""
     im = {}
@@ -218,7 +229,7 @@ def missed():
     cells("方法一漏掉的车", it, 5, 1240, 236, 236, 40)
 
 
-FIGS = {"方法流程": flow, "热力图案例": heat, "挡车标示例": cover_case, "测试集结果": tests, "判错案例": wrong, "方法一漏掉的车": missed}
+FIGS = {"方法流程": flow, "品牌模型内部": inside, "热力图案例": heat, "挡车标示例": cover_case, "测试集结果": tests, "判错案例": wrong, "方法一漏掉的车": missed}
 
 if __name__ == "__main__":
     with ThreadPoolExecutor(3) as ex:

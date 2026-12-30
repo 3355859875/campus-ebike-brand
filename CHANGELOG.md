@@ -4,6 +4,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `bench_steps.py`: interleaved timing of each inference optimization, plus per-layer kernel types. The benchmark kit runs it automatically.
+
 ## [3.0] - 2026-12-30
 
 On the 531 held-out photos, brand accuracy went from 66.4% to 69.2% and mAP50 from 0.576 to 0.643 (PyTorch, same detector and same network size as 2.0).

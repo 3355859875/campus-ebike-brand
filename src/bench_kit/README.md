@@ -13,7 +13,9 @@
 - **Windows**：双击 `run_bench.bat`（或在命令行里运行它）。
 - **Linux**：`bash run_bench.sh`
 
-第一次会先装依赖，之后依次测 5 个方案，每个方案 66 张图，全部跑完大约几分钟。结束后终端会打印一张表，同时保存到 `results\bench_<CPU 型号>_<时间>.md` 和 `.json`。**把这两个文件发给我**就行。
+第一次会先装依赖，之后依次测 5 个方案，每个方案 66 张图，全部跑完大约几分钟。结束后终端会打印一张表，同时保存到 `results\bench_<CPU 型号>_<时间>.md` 和 `.json`。
+
+接着会自动再测一项「逐步优化拆分」（一两分钟）：从最原始的写法开始，每次加一项优化，看各省多少毫秒，结果是 `results\steps_<CPU 型号>_<时间>.md` 和 `.json`。**把 `bench_` 和 `steps_` 开头的四个文件都发给我**就行。
 
 每次运行都会重新读一遍这台电脑当时的配置（CPU、主频、内存条频率、显卡、电源计划、测速前的 CPU 占用）和软件版本，写在结果开头，换过配置也不用另外说明。
 
@@ -58,7 +60,7 @@ uv run python src/predict.py -dir <图片目录> -model models/whole_int8 -out <
 ## 目录
 
 ```
-src/          pipeline.py（两段式流水线）、brand_vote.py（投票）、predict.py（课程接口）、bench.py（测速）、sysinfo.py
+src/          pipeline.py（两段式流水线）、brand_vote.py（投票）、predict.py（课程接口）、bench.py（测速）、bench_steps.py（逐步优化拆分）、sysinfo.py
 models/       whole、whole_int8（方法二）、final、final_int8（方法一）（OpenVINO 模型；whole 里另有 PyTorch 的 .pt）
 images/       验证集 66 张原图（只用于测速，不要外传）
 reference/    打包机器上每个方案的输出，用来比对

@@ -16,4 +16,7 @@ if not "%UV%"=="uv" if not exist "%UV%" (
 )
 "%UV%" sync --frozen || (echo 依赖安装失败 & pause & exit /b 1)
 "%UV%" run --frozen python src\bench.py %*
+"%UV%" run --frozen python src\bench_steps.py
+echo.
+echo 全部测完。把 results 文件夹里新生成的 bench_ 和 steps_ 开头的文件都发回来。
 pause
