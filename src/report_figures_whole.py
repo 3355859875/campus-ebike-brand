@@ -413,7 +413,7 @@ def speed():
 
 
 def quant():
-    Q = jload(ROOT / "report/展示PPT/性能数据.json")["量化"]
+    Q = jload(ROOT / "report/展示PPT/数据/性能数据.json")["量化"]
     M4, S = ({s["版本"]: s for s in _steps(q)["步骤"]} for q in (False, True))
     amd = {r["方案"]: r["分段均值_ms"]["模型A"] for r in jload(next((RES / "测速/测速-方法二-20261230/AMD-7840H").rglob("*.json")))["结果"]}
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(8, 2.6), gridspec_kw={"width_ratios": [1.05, 1, 1.05]})
