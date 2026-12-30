@@ -3,6 +3,7 @@
 !/.gitignore
 !/.github/
 !/LICENSE
+!/CHANGELOG.md
 !/pyproject.toml
 !/uv.lock
 !/src/
