@@ -1,5 +1,8 @@
-"""本机信息：CPU 型号、核数、内存、系统、关键库版本。测速和 Demo 都用它，Windows / Linux / macOS 都能取到 CPU 型号。"""
+"""本机信息：CPU 型号、核数、内存、系统、关键库版本。测速和 Demo 都用它，Windows / Linux / macOS 都能取到 CPU 型号。
+hardware() 再多读一层会影响速度的配置（主频、内存条、电源计划、显卡、当前占用），读不到的就不写。"""
 
+import base64
+import json
 import os
 import platform
 import subprocess
@@ -48,6 +51,48 @@ def mem_gb() -> float | None:
         return None
 
 
+WIN = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = 'SilentlyContinue'
+$c = @(Get-CimInstance Win32_Processor)[0]
+$r = [ordered]@{}
+$r['物理核数'] = $c.NumberOfCores
+$r['标称主频_MHz'] = $c.MaxClockSpeed
+$r['测速前CPU占用_%'] = $c.LoadPercentage
+$r['内存条'] = (@(Get-CimInstance Win32_PhysicalMemory) | ForEach-Object { "$([math]::Round($_.Capacity/1GB)) GB @ $($_.ConfiguredClockSpeed) MT/s" }) -join ' + '
+$r['主板'] = (Get-CimInstance Win32_BaseBoard).Product
+$r['显卡'] = (@(Get-CimInstance Win32_VideoController) | ForEach-Object { $_.Name }) -join ' + '
+$r['电源计划'] = ((powercfg /getactivescheme) -replace '^.*\((.*)\).*$', '$1') -join ''
+$b = Get-CimInstance Win32_Battery
+if ($b) { $r['供电'] = $(if (@($b)[0].BatteryStatus -eq 1) { '电池' } else { '插电' }) }
+$r | ConvertTo-Json
+"""
+
+
+def hardware() -> dict:
+    """每次现读，不用缓存：同一台电脑换了内存条、电源计划，结果也会变。"""
+    def run(*cmd, **kw):
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=40, **kw).stdout
+
+    out = {}
+    try:
+        if sys.platform == "win32":
+            enc = base64.b64encode(WIN.encode("utf-16-le")).decode()  # 避开引号和中文的转义问题
+            out = json.loads(run("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc).lstrip("\ufeff"))
+        elif sys.platform == "darwin":
+            v = run("sysctl", "-n", "hw.physicalcpu", "hw.perflevel0.physicalcpu", "hw.perflevel1.physicalcpu", "hw.model").split()
+            out = {"物理核数": int(v[0]), "性能核 / 能效核": f"{v[1]} / {v[2]}", "机型": v[3], "测速前 1 分钟负载": round(os.getloadavg()[0], 1)}
+        else:
+            for ln in run("lscpu", env={**os.environ, "LC_ALL": "C"}).splitlines():
+                k, _, v = ln.partition(":")
+                if k in ("Socket(s)", "Core(s) per socket", "CPU max MHz"):
+                    out[k] = v.strip()
+            out["测速前 1 分钟负载"] = round(os.getloadavg()[0], 1)
+    except Exception as e:
+        out["没读全"] = f"{type(e).__name__}: {e}"[:120]
+    return {k: v for k, v in out.items() if v not in (None, "")}
+
+
 def info() -> dict:
     out = {"CPU": cpu_name(), "逻辑核数": os.cpu_count(), "内存_GB": mem_gb(),
            "系统": platform.platform(), "Python": platform.python_version()}
@@ -60,5 +105,4 @@ def info() -> dict:
 
 
 if __name__ == "__main__":
-    import json
-    print(json.dumps(info(), ensure_ascii=False, indent=1))
+    print(json.dumps(info() | {"硬件": hardware()}, ensure_ascii=False, indent=1))

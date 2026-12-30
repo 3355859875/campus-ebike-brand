@@ -4,7 +4,7 @@
 
 包里有：
   src/        流水线、接口、测速脚本（从 src/ 复制）
-  models/     final（OpenVINO + PyTorch）、final_int8、ensemble、ensemble_int8（OpenVINO）
+  models/     whole（OpenVINO + PyTorch）、whole_int8、final、final_int8（OpenVINO）
   images/     val 的 66 张原图（测速用）
   reference/  本机对每个方案的输出，新机器上逐张比对，确认换了 CPU 结果没变
   pyproject.toml + uv.lock   依赖钉死；Linux 上 torch 走 CPU 版索引，不下 CUDA
@@ -20,9 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 KIT_SRC = ROOT / "src" / "bench_kit"
 OUT = ROOT / "dist" / "ebike_bench"
-CODE = ["pipeline.py", "brand_vote.py", "predict.py", "sysinfo.py", "bench.py"]
-MODELS = {"final": ["*_openvino_model", "*.pt"], "final_int8": ["*_openvino_model"],
-          "ensemble": ["*_openvino_model"], "ensemble_int8": ["*_openvino_model"]}
+CODE = ["pipeline.py", "pipeline_whole.py", "brand_vote.py", "predict.py", "sysinfo.py", "bench.py"]
+MODELS = {"whole": ["*_openvino_model", "*.pt"], "whole_int8": ["*_openvino_model"],   # 方法二（现在交的）
+          "final": ["*_openvino_model"], "final_int8": ["*_openvino_model"]}             # 方法一，对照
 UV = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
 
 

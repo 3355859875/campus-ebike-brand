@@ -5,7 +5,7 @@ const BRAND_COLORS = {
   SUNRA: "#6a4ce2", LIMA: "#ec4647", NIU: "#8a5a2b", JINJIAN: "#2b8fa8", Other: "#59606b", Unknown: "#9a9a9a",
 };
 const MODEL_COLORS = ["#257de0", "#f47230", "#00a88a", "#6a4ce2", "#e2508d", "#d99500"];
-const TIME_PARTS = [["读图", "#a9a9a9"], ["模型A", "#257de0"], ["裁剪", "#86b9f1"], ["模型B", "#f47230"], ["投票与编码", "#d6d3cc"]];
+const TIME_PARTS = [["读图", "#a9a9a9"], ["模型A", "#257de0"], ["裁剪", "#86b9f1"], ["模型B", "#d7263d"], ["投票与编码", "#d6d3cc"]];
 const BACKEND_LABEL = { auto: "自动", openvino: "OpenVINO", onnx: "ONNX", pt: "PyTorch" };
 const SVGNS = "http://www.w3.org/2000/svg";
 const $ = (s) => document.querySelector(s);
@@ -46,7 +46,7 @@ async function init() {
     const n = m.detect > 1 || m.brand > 1 ? `${m.name}（A×${m.detect} + B×${m.brand}）` : m.name;
     sel.append(el("option", { value: m.id }, n));
   }
-  sel.value = models.some((m) => m.id === "final") ? "final" : models[0]?.id;
+  sel.value = models.some((m) => m.id === "whole_int8") ? "whole_int8" : models[0]?.id;
   fillBackends();
   sel.addEventListener("change", () => { fillBackends(); run(); });
   $("#backend").addEventListener("change", run);
@@ -157,6 +157,11 @@ function render() {
   $("#empty").hidden = true;
   $("#result").hidden = false;
   const v = data.vehicles, t = data.timing_ms;
+  const wh = data.model.whole;
+  $("#vote-box").hidden = wh;
+  $("#sub").textContent = wh ? "模型 A 找车 → 裁剪 → 模型 B 看整辆车，给出每个品牌的概率" : "模型 A 找车 → 裁剪 → 模型 B 找品牌特征 → 投票";
+  $("#cards-title").textContent = wh ? "模型 B 看整车：逐车查看" : "模型 B + 投票：逐车查看";
+  $("#cards-hint").textContent = wh ? "条形是每个品牌的概率。点「它在看哪里」会依次挡住图上每个位置，越红表示挡住那里越认不出来。" : "黄框是模型 B 检出的品牌特征。鼠标移到卡片上，上图会高亮这辆车；点上图的框会跳到对应卡片。";
   $("#device").textContent = `${data.model.device} · ${data.model.backend}`;
   $("#s-cars").textContent = v.length;
   $("#s-known").textContent = v.filter((c) => c.brand !== "Unknown").length;
@@ -209,9 +214,9 @@ function tag(g, x, y, text, fill, fs) {
 }
 
 const NOTES = {
-  final: "框的颜色 = 判出的品牌（灰色虚线 = Unknown）。标签里的分数 = 模型 A 置信度 × 最高品牌的得分占比。",
+  final: "框的颜色 = 判出的品牌（灰色虚线 = Unknown）。标签里的分数 = 模型 A 置信度 × 品牌得分。",
   a: "模型 A 只做一件事：找出每一辆车（单类 E-bike）。标签是框的置信度。",
-  crop: "每个车框四周外扩 10% 裁出来（浅蓝虚线），长边超过 1280 缩到 1280，再交给模型 B。",
+  crop: "每个车框四周外扩 10% 裁出来（浅蓝虚线），再交给模型 B。",
   models: "集成里每个模型 A 各自的检出（颜色 = 模型）。同一辆车的框按置信度加权平均，置信度 = 各模型之和 ÷ 模型数，所以只有多数模型都看到的车才会留下来。",
 };
 
@@ -310,6 +315,35 @@ function renderCards() {
     meta.push(`裁剪图 ${c.crop.src_w}×${c.crop.src_h}`);
     body.append(el("div", { class: "card-meta" }, meta.join(" · ")));
 
+    if (data.model.whole) {
+      body.append(el("div", { class: "sec-lab" }, nB > 1 ? `各品牌的概率（${nB} 个模型平均）` : "各品牌的概率"));
+      const vb = el("div", { class: "votes" });
+      Object.entries(c.scores).slice(0, 5).forEach(([b, s], i) => vb.append(barRow({ name: b, val: s, max: 1, col: i ? "#c9c6bf" : color(b) })));
+      body.append(vb);
+      body.append(el("div", { class: "formula" }, `输出分数 = 模型 A ${fmt(c.det_conf)} × ${c.brand} ${fmt(c.scores[c.brand])} = ${fmt(c.score)}`));
+      const bt = el("button", { class: "link-btn look", type: "button" }, "它在看哪里");
+      const img = cw.querySelector("img");
+      bt.addEventListener("click", async () => {
+        if (bt.dataset.on) { img.src = c.crop.data; delete bt.dataset.on; bt.textContent = "它在看哪里"; return; }
+        if (!bt.dataset.heat) {
+          bt.disabled = true; bt.textContent = "逐块遮挡中…";
+          try {
+            const fd = new FormData();
+            fd.append("file", await (await fetch(c.crop.data)).blob(), "crop.jpg");
+            fd.append("model", data.model.id); fd.append("brand", c.brand); fd.append("backend", $("#backend").value);
+            const r = await fetch("/api/heatmap", { method: "POST", body: fd }), j = await r.json();
+            if (!r.ok) throw new Error(j.detail);
+            bt.dataset.heat = j.data;
+          } catch (e) { bt.disabled = false; bt.textContent = "没算出来，再试一次"; return; }
+          bt.disabled = false;
+        }
+        img.src = bt.dataset.heat; bt.dataset.on = 1; bt.textContent = "看原图";
+      });
+      body.append(bt);
+      card.append(cw, body);
+      box.append(card);
+      continue;
+    }
     body.append(el("div", { class: "sec-lab" }, nB > 1 ? `模型 B 检出的品牌特征（${nB} 个模型的平均置信度）` : "模型 B 检出的品牌特征"));
     if (!c.features.length) body.append(el("div", { class: "none" }, "一个特征都没检到 → Unknown"));
     const seen = new Set();

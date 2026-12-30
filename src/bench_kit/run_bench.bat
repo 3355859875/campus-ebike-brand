@@ -5,10 +5,12 @@ set PYTHONUTF8=1
 cd /d "%~dp0"
 set "UV=uv"
 where uv >nul 2>nul || set "UV=%USERPROFILE%\.local\bin\uv.exe"
-if not exist "%UV%" if "%UV%" neq "uv" (
-  echo 没找到 uv。先在 PowerShell 里运行：
-  echo   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 ^| iex"
-  echo 装完重新打开命令行窗口，再运行本脚本。
+if not "%UV%"=="uv" if not exist "%UV%" (
+  echo 没找到 uv，正在自动安装……
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"
+)
+if not "%UV%"=="uv" if not exist "%UV%" (
+  echo uv 没装上，检查能不能上网，再双击一次。
   pause
   exit /b 1
 )

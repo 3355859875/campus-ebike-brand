@@ -29,15 +29,19 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from brand_vote import brand_of, vote  # noqa: E402
+from occlusion_heatmap import heatmap  # noqa: E402
 from pipeline import Pipeline, crop_vehicle, crop_window  # noqa: E402
+from pipeline_whole import WholePipeline, open_pipeline, square_crop  # noqa: E402
 from sysinfo import cpu_name  # noqa: E402
 
 MAX_BYTES = 25 * 1024 * 1024
 SHOW_FEAT = 0.10          # 置信度 ≥ 这个的特征都显示出来（低于投票阈值的灰掉）
 DISPLAY_SIDE = 1600       # 返回给网页的大图长边
 CROP_SIDE = 520           # 返回给网页的裁剪图长边
-SAMPLES = ["ebike_0015", "ebike_0010", "ebike_0014", "ebike_0476", "ebike_0027", "ebike_0534", "ebike_0155", "ebike_0063"]
-MODEL_NAMES = {"final": "单模型", "ensemble": "4 种子集成", "final_int8": "单模型 · INT8", "ensemble_int8": "4 种子集成 · INT8"}
+SAMPLES = ["ebike_0018", "ebike_0026", "ebike_0002", "ebike_0455", "ebike_0462", "ebike_0466", "ebike_0191", "ebike_0452"]   # 方法二训练没用过的
+MODEL_NAMES = {"whole_int8": "方法二 · INT8", "whole": "方法二", "final": "方法一 · 单模型", "ensemble": "方法一 · 4 种子集成",
+               "final_int8": "方法一 · INT8", "ensemble_int8": "方法一 · 集成 INT8"}
+DEFAULT = "whole_int8"
 BACKEND_NAMES = {"openvino": "OpenVINO", "onnx": "ONNX", "pt": "PyTorch"}
 
 app = FastAPI(title="校园电瓶车品牌识别 Demo")
@@ -58,7 +62,7 @@ FEATURES = feature_table()
 
 def model_sets() -> dict[str, Path]:
     order = list(MODEL_NAMES)
-    found = [d for d in (ROOT / "weights").iterdir() if d.is_dir() and any(d.glob("detect*")) and any(d.glob("brand*"))]
+    found = [d for d in (ROOT / "weights").iterdir() if d.is_dir() and any(d.glob("detect*")) and (any(d.glob("brand*")) or any(d.glob("cls*")))]
     found.sort(key=lambda d: (order.index(d.name) if d.name in order else len(order), d.name))
     return {d.name: d for d in found}
 
@@ -69,7 +73,7 @@ def get_pipe(name: str, backend: str = "auto") -> Pipeline:
         raise HTTPException(404, f"没有模型方案 {name}")
     if (name, backend) not in _pipes:
         try:
-            _pipes[(name, backend)] = Pipeline(sets[name], device="cpu", backend=backend)
+            _pipes[(name, backend)] = open_pipeline(sets[name], device="cpu", backend=backend)
         except (FileNotFoundError, ValueError) as e:
             raise HTTPException(400, f"{MODEL_NAMES.get(name, name)} 没有 {BACKEND_NAMES.get(backend, backend)} 格式的模型") from e
     return _pipes[(name, backend)]
@@ -102,15 +106,15 @@ def index():
 def models():
     out = []
     for name, d in model_sets().items():
-        backends = []
+        backends, second = [], "cls" if any(d.glob("cls*")) else "brand"
         for b in BACKEND_NAMES:
             try:
-                Pipeline._find(d, "detect", b), Pipeline._find(d, "brand", b)
+                Pipeline._find(d, "detect", b), Pipeline._find(d, second, b)
                 backends.append(b)
             except FileNotFoundError:
                 pass
         out.append({"id": name, "name": MODEL_NAMES.get(name, name), "detect": len(Pipeline._find(d, "detect")),
-                    "brand": len(Pipeline._find(d, "brand")), "backends": backends})
+                    "brand": len(Pipeline._find(d, second)), "whole": second == "cls", "backends": backends})
     return out
 
 
@@ -135,7 +139,7 @@ def sample(name: str, size: int = 0):
 
 
 @app.post("/api/predict")
-def predict(file: UploadFile = File(...), model: str = Form("final"), backend: str = Form("auto"),
+def predict(file: UploadFile = File(...), model: str = Form(DEFAULT), backend: str = Form("auto"),
             det_conf: float = Form(0.25), vote_conf: float = Form(0.25)):
     det_conf = min(max(det_conf, 0.05), 0.95)
     vote_conf = min(max(vote_conf, SHOW_FEAT), 0.95)
@@ -159,14 +163,23 @@ def predict(file: UploadFile = File(...), model: str = Form("final"), backend: s
         boxes, confs = [boxes[i] for i in order], [confs[i] for i in order]
         det["检出模型数"] = [det["检出模型数"][i] for i in order]
         t2 = time.perf_counter()
+        whole = isinstance(pipe, WholePipeline)
+        if whole:      # 方法二：整车裁剪成正方形，直接给出 12 类概率
+            full = Image.fromarray(img[:, :, ::-1])
+            sq = [square_crop(full, (b[0] / W, b[1] / H, b[2] / W, b[3] / H)) for b in boxes]
+            ok = [i for i, q in enumerate(sq) if q is not None]
+            boxes, confs, sq = [boxes[i] for i in ok], [confs[i] for i in ok], [sq[i] for i in ok]
+            det["检出模型数"] = [det["检出模型数"][i] for i in ok]
         crops = [crop_vehicle(img, b) for b in boxes]
         t3 = time.perf_counter()
-        feats = pipe.features(crops, conf=SHOW_FEAT)
+        probs = pipe.classify(sq) if whole else [None] * len(crops)
+        feats = [[] for _ in crops] if whole else pipe.features(crops, conf=SHOW_FEAT)
         t4 = time.perf_counter()
     disp, s, dw, dh = to_data_url(img, DISPLAY_SIDE)
     vehicles = []
-    for i, (b, c, crop, fs) in enumerate(zip(boxes, confs, crops, feats)):
-        v = vote([x["f"] for x in fs], [x["conf"] for x in fs], det_conf=c, conf_min=vote_conf)
+    for i, (b, c, crop, fs, pr) in enumerate(zip(boxes, confs, crops, feats, probs)):
+        top = max(pr, key=pr.get) if whole else None
+        v = {"brand": top, "conf": c * pr[top], "scores": pr} if whole else vote([x["f"] for x in fs], [x["conf"] for x in fs], det_conf=c, conf_min=vote_conf)
         curl, cs, cw, ch = to_data_url(crop, CROP_SIDE)
         total = sum(v["scores"].values())
         vehicles.append({
@@ -187,7 +200,7 @@ def predict(file: UploadFile = File(...), model: str = Form("final"), backend: s
     nd, nb = pipe.ensemble_size
     return {
         "image": {"data": disp, "w": dw, "h": dh, "src_w": W, "src_h": H},
-        "model": {"id": model, "name": MODEL_NAMES.get(model, model), "detect": nd, "brand": nb,
+        "model": {"id": model, "whole": whole, "name": MODEL_NAMES.get(model, model), "detect": nd, "brand": nb,
                   "backend": BACKEND_NAMES[backend_of(pipe.model_files["detect"][0])], "device": cpu_name()},
         "params": {"det_conf": det_conf, "vote_conf": vote_conf},
         "timing_ms": {"读图": round((t1 - t0) * 1000, 1), "模型A": round((t2 - t1) * 1000, 1),
@@ -199,12 +212,30 @@ def predict(file: UploadFile = File(...), model: str = Form("final"), backend: s
     }
 
 
+@app.post("/api/heatmap")
+def look(file: UploadFile = File(...), model: str = Form(...), brand: str = Form(...), backend: str = Form("auto")):
+    """方法二：依次挡住这辆车的每个位置，看 brand 的概率掉多少，返回叠好颜色的图。"""
+    im = Image.open(io.BytesIO(file.file.read(MAX_BYTES))).convert("RGB")
+    with _lock:
+        pipe = get_pipe(model, backend)
+        if not isinstance(pipe, WholePipeline):
+            raise HTTPException(400, "只有方法二能看热力图")
+        ids = {n: i for i, n in pipe.classifiers[0].names.items()}
+        if brand not in ids:
+            raise HTTPException(400, f"没有类别 {brand}")
+        p, drop, m = heatmap(pipe.classifiers, im, ids[brand], steps=14, device="cpu", batch=1)
+    g = np.asarray(im.convert("L").convert("RGB")).astype(float)
+    al = (m ** 1.2 * 0.75)[..., None]
+    out = (g * (1 - al) + np.array([215, 38, 61]) * al).astype("uint8")
+    return {"data": to_data_url(out[:, :, ::-1], CROP_SIDE)[0], "prob": round(float(p), 4), "drop": round(float(drop), 4)}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8770)
     a = ap.parse_args()
-    pipe = get_pipe("final")   # 先把默认模型加载好、空跑一次，第一次识别不用等
+    pipe = get_pipe(DEFAULT)   # 先把默认模型加载好、空跑一次，第一次识别不用等
     pipe(ROOT / "data" / "images" / "val" / f"{SAMPLES[0]}.jpg")
     print(f"Demo：http://{a.host}:{a.port}")
     uvicorn.run(app, host=a.host, port=a.port, log_level="warning")

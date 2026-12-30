@@ -27,10 +27,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from pipeline import IMG_EXTS, Pipeline, load_image  # noqa: E402
-from sysinfo import info  # noqa: E402
+from pipeline import IMG_EXTS, Pipeline  # noqa: E402
+from pipeline_whole import open_pipeline  # noqa: E402
+from sysinfo import hardware, info  # noqa: E402
 
-DEFAULT_CONFIGS = ["final:pt", "final:openvino", "final_int8:openvino", "ensemble:openvino", "ensemble_int8:openvino"]
+DEFAULT_CONFIGS = ["whole_int8:openvino", "whole:openvino", "whole:pt", "final_int8:openvino", "final:openvino"]
 
 
 def pct(xs, q):
@@ -61,14 +62,17 @@ def compare(pred: dict, ref: dict) -> dict:
 
 
 def run_config(cfg: str, models: Path, imgs: list[Path], warmup: int, det_conf: float,
-               device: str = "cpu") -> tuple[dict, dict]:
+               device: str = "cpu", full_read: bool = False) -> tuple[dict, dict]:
     name, backend = cfg.split(":")
     t_load = time.perf_counter()
-    pipe = Pipeline(models / name, device=device, backend=backend)
+    pipe = open_pipeline(models / name, device=device, backend=backend)
+    if full_read:
+        pipe.read_side = 0
+    second = getattr(pipe, "classifiers", None) or pipe.brands   # 第二段：方法二是整车分类，方法一是找车标
     t_load = time.perf_counter() - t_load
     # 记下 Ultralytics 自己计的「网络推理」时间（GPU 上它会先同步再计时），用来把纯网络和前后处理分开
     net = {"ms": 0.0}
-    for m in pipe.detectors + pipe.brands:
+    for m in pipe.detectors + second:
         def predict(*args, _orig=m.predict, **kw):
             res = _orig(*args, **kw)
             net["ms"] += sum(r.speed["inference"] for r in res)
@@ -84,17 +88,16 @@ def run_config(cfg: str, models: Path, imgs: list[Path], warmup: int, det_conf: 
         rows.append({k: (round(v * 1000, 2) if k != "车数" else v) for k, v in t.items()}
                     | {"网络推理": round(net["ms"], 2), "图": p.name})
     # 接口口径：读图 + 推理 + 写 xml，整体计时（和 predict.py 一样）
-    from predict import write_voc
+    from predict import run_file, write_voc
     with tempfile.TemporaryDirectory() as td:
         t0 = time.perf_counter()
         for p in imgs:
-            img = load_image(p)
-            objs = pipe(img, det_conf=det_conf)
-            write_voc(Path(td) / f"{p.stem}.xml", p, img.shape[1], img.shape[0], objs)
+            objs, w, h = run_file(pipe, p, det_conf)
+            write_voc(Path(td) / f"{p.stem}.xml", p, w, h, objs)
         api_ms = (time.perf_counter() - t0) / len(imgs) * 1000
     tot = [r["合计"] for r in rows]
     summary = {
-        "方案": cfg, "模型数（A/B）": f"{len(pipe.detectors)}/{len(pipe.brands)}",
+        "方案": cfg, "模型数（A/B）": f"{len(pipe.detectors)}/{len(second)}",
         "模型文件": {k: [p.name for p in v] for k, v in pipe.model_files.items()},
         "加载_s": round(t_load, 2), "图片数": len(imgs), "平均车数": round(st.mean(r["车数"] for r in rows), 2),
         "每张_ms": {"均值": round(st.mean(tot), 1), "中位数": round(st.median(tot), 1), "P90": round(pct(tot, 90), 1),
@@ -114,6 +117,7 @@ def main() -> None:
     ap.add_argument("--warmup", type=int, default=3)
     ap.add_argument("--conf", type=float, default=0.25, help="模型 A 阈值，默认和接口一致")
     ap.add_argument("--device", default="cpu", help="cpu（默认）或 cuda:0；GPU 只支持 pt 后端")
+    ap.add_argument("--full-read", action="store_true", help="方法二也把原图解满（默认大图按 1/2 解码），对比读图耗时用")
     ap.add_argument("--threads", type=int, default=0, help="OpenVINO / PyTorch 线程数（0 = 默认，用满）")
     ap.add_argument("--ref", default=None, help="参考输出目录（默认 reference/，没有就不比对）")
     ap.add_argument("--save-ref", action="store_true", help="把这次的输出存成参考（在参考机器上用）")
@@ -150,23 +154,24 @@ def main() -> None:
         for c in DEFAULT_CONFIGS:
             n, b = c.split(":")
             try:
-                Pipeline._find(models / n, "detect", b), Pipeline._find(models / n, "brand", b)
+                Pipeline._find(models / n, "detect", b), Pipeline._find(models / n, "cls" if any((models / n).glob("cls*")) else "brand", b)
                 configs.append(c)
             except FileNotFoundError:
                 pass
-    sysi = info() | {"线程设置": a.threads or "默认", "推理设备": a.device}
+    sysi = info() | {"线程设置": a.threads or "默认", "推理设备": a.device, "硬件": hardware()}
     if a.device.startswith("cuda"):
         import torch
         sysi["GPU"] = torch.cuda.get_device_name(torch.device(a.device))
         sysi["CUDA"] = torch.version.cuda
     print(f"CPU：{sysi['CPU']}（{sysi['逻辑核数']} 线程），{sysi['系统']}；OpenVINO {sysi['openvino']}，PyTorch {sysi['torch']}")
+    print("配置：" + "；".join(f"{k} {v}" for k, v in sysi["硬件"].items()))
     print(f"图片 {len(imgs)} 张（{images}），方案：{', '.join(configs)}\n")
 
     results = []
     for cfg in configs:
         print(f"→ {cfg} …", flush=True)
         try:
-            r, preds = run_config(cfg, models, imgs, a.warmup, a.conf, a.device)
+            r, preds = run_config(cfg, models, imgs, a.warmup, a.conf, a.device, a.full_read)
         except Exception as e:  # 一个方案失败不影响其他方案
             print(f"  失败：{e}")
             results.append({"方案": cfg, "错误": str(e)})
@@ -189,6 +194,7 @@ def main() -> None:
                                                     ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     dev = f"{sysi['GPU']}（CUDA {sysi['CUDA']}，CPU {sysi['CPU']}）" if "GPU" in sysi else sysi["CPU"]
     lines = [f"# 测速：{dev}", "", f"- 系统：{sysi['系统']}；逻辑线程 {sysi['逻辑核数']}；内存 {sysi['内存_GB']} GB",
+             "- 配置：" + "；".join(f"{k} {v}" for k, v in sysi["硬件"].items()),
              f"- Python {sysi['Python']}，OpenVINO {sysi['openvino']}，PyTorch {sysi['torch']}，Ultralytics {sysi['ultralytics']}",
              f"- 图片 {len(imgs)} 张，模型 A 阈值 {a.conf}，预热 {a.warmup} 张，线程 {sysi['线程设置']}", "",
              "| 方案 | 模型数 A/B | 每张均值 ms | 中位数 | P90 | 读图 | 模型 A | 裁剪+模型 B | 网络推理 A+B | 接口口径 ms | 张/秒 | 与参考一致 |",

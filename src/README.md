@@ -25,6 +25,8 @@ uv run python src/export_brand.py
 | `plot_training.py` | 训练曲线和 `训练记录.md` |
 | `augment.yaml` | 模型 A 的训练 / 增强参数 |
 | `augment_brand_v1.yaml` | 模型 B 的训练 / 增强参数（采用） |
+| `build_merged.py` | 合并老师训练集和自己的标注：去重、剔除和考卷同图的，输出 `data_merged/`（找车 + 品牌两套） |
+| `train_brand_cls.py` | 方法二的品牌模型：整车图 → 12 类 |
 | `augment_brand.yaml` | 模型 B 的旧参数（对照组用过，留作复现） |
 
 ```bash
@@ -38,12 +40,17 @@ uv run python src/plot_training.py <训练结果目录>
 
 | 文件 | 作用 |
 | --- | --- |
-| `pipeline.py` | 两段式流水线：读图转正 → 模型 A → 裁剪 → 模型 B → 投票。模型目录里按 OpenVINO > ONNX > PyTorch 找模型（`backend` 可强制指定）；放多个 `detect-*` / `brand-*` 时自动做多种子集成 |
+| `pipeline.py` | 方法一流水线（找车部分两种方法共用）：读图转正 → 模型 A → 裁剪 → 模型 B → 投票。模型目录里按 OpenVINO > ONNX > PyTorch 找模型（`backend` 可强制指定）；放多个 `detect-*` / `brand-*` 时自动做多种子集成 |
+| `pipeline_whole.py` | **方法二流水线（最终方案）**：按需解码读图 → 模型 A → 整车裁剪 → 品牌模型。模型目录里有 `cls*` 时 `predict.py`、`predict_txt.py` 自动用它 |
+| `occlusion_heatmap.py` | 遮挡热力图：挡住哪里概率掉得多，就说明品牌模型依赖哪里 |
+| `logo_cover_test.py` | 挡住人工标的车标 / 同样大小的别处，比较还能不能判对 |
 | `brand_vote.py` | 投票规则（同一特征只算一次，按品牌求和取最大，没有特征 → Unknown），带自测 |
 | `predict.py` | **课程接口**：`-dir -model -out`，每张图一个 VOC xml |
+| `predict_txt.py` | 评测页要的 txt（`图片名 类别号 置信度 cx cy w h`），类别号按 `classes.txt`；`-multi` 每辆车交所有候选品牌 |
+| `eval_txt.py` | 按评测页的规则（Pascal VOC 匹配）在本地给上面的 txt 打分 |
 
 ```bash
-uv run python src/predict.py -dir <图片目录> -model weights/final -out <输出目录> [-backend openvino]
+uv run python src/predict.py -dir <图片目录> -model weights/whole_int8 -out <输出目录> [-backend openvino]
 ```
 
 模型目录的约定：
@@ -51,6 +58,8 @@ uv run python src/predict.py -dir <图片目录> -model weights/final -out <输�
 ```
 weights/final/          detect.pt、brand.pt，以及导出的 detect_openvino_model/、brand_openvino_model/
 weights/final_int8/     INT8 量化的 OpenVINO 模型
+weights/whole/          方法二：detect.pt、cls-s<种子>.pt × 3，以及 OpenVINO 模型
+weights/whole_int8/     方法二的 INT8 版本（现在交的）
 weights/ensemble/       detect-s<种子>.pt × 4、brand-s<种子>.pt × 4，以及各自的 OpenVINO 模型
 weights/ensemble_int8/  集成的 INT8 版本
 ```
@@ -68,8 +77,8 @@ weights/ensemble_int8/  集成的 INT8 版本
 | `bench_kit/` | 测速包的模板：`pyproject.toml`（Linux 走 PyTorch CPU 索引）、`run_bench.bat/.sh`、`run_predict.bat/.sh`、README |
 
 ```bash
-uv run python src/export_openvino.py weights/final weights/ensemble
-uv run --with "nncf>=2.14" python src/export_openvino.py weights/final weights/ensemble --int8
+uv run python src/export_openvino.py weights/whole
+uv run --with "nncf>=2.14" python src/export_openvino.py weights/whole --int8
 uv run python src/bench.py --limit 20                  # 本机测速
 uv run python src/make_bench_kit.py                    # → dist/ebike_bench.zip
 uv run python src/bench_compare.py --run "设备名|CPU|<bench 结果 json>" ... --out 结果/测速对比_<日期>
@@ -82,7 +91,10 @@ uv run python src/bench_compare.py --run "设备名|CPU|<bench 结果 json>" ...
 | `eval_pipeline.py` | 在 val 上评估整条流水线：按品牌的 P、R、mAP50、mAP50-95（匹配和 AP 用 Ultralytics 的函数），混淆和速度 |
 | `eval_seeds.py` | 多随机种子：逐个种子评估、按序号配对跑流水线、集成评估，并生成 `weights/ensemble/` |
 | `report_data.py` | 为报告补算曲线和逐车数据（各模型的 PR / F1 曲线、每类 AP、逐车结果、逐张耗时） |
-| `report_figures.py` | 报告的全部图（统计图 SVG + 纯矢量 PDF，照片拼图 JPG），配色统一 |
+| `report_figures.py` | 旧报告（方法一）的图 |
+| `report_data_whole.py` | 现报告（方法二）的分析数据：混淆、错误构成、按大小和概率分组、重复抽样区间 |
+| `report_figures_whole.py` | 现报告的统计图（矢量 PDF） |
+| `report_photos_whole.py` | 现报告的流程图（SVG，中英文）和照片类的图，用 Chrome 转 PDF |
 | `demo/` | 展示 Demo：`server.py`（FastAPI，`/api/predict` 返回每一步的中间结果）+ `static/`（原生网页） |
 
 ```bash

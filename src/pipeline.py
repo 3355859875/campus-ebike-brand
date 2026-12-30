@@ -186,6 +186,9 @@ class Pipeline:
         img = load_image(image) if not isinstance(image, np.ndarray) else image
         t1 = time.perf_counter()
         boxes, confs = self.detect(img, det_conf)
+        # 阈值很低时偶尔会出现宽或高接近 0 的框，裁出来是空图，模型 B 会报错，这里去掉
+        keep = [i for i, b in enumerate(boxes) if b[2] - b[0] >= 2 and b[3] - b[1] >= 2]
+        boxes, confs = [boxes[i] for i in keep], [confs[i] for i in keep]
         t2 = time.perf_counter()
         out = []
         if boxes:

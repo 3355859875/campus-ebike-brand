@@ -4,8 +4,9 @@ set -e
 cd "$(dirname "$0")"
 UV=$(command -v uv || echo "$HOME/.local/bin/uv")
 if [ ! -x "$UV" ]; then
-  echo "没找到 uv。先运行：curl -LsSf https://astral.sh/uv/install.sh | sh"
-  exit 1
+  echo "没找到 uv，正在自动安装……"
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  UV="$HOME/.local/bin/uv"
 fi
 "$UV" sync --frozen
 "$UV" run --frozen python src/bench.py "$@"
