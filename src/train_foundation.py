@@ -34,7 +34,11 @@ class Net(nn.Module):
 
     def forward(self, x):
         t = self.body.forward_features(x)
-        g = t[:, self.body.num_prefix_tokens:]
+        if t.ndim == 4:                      # ConvNeXt：没有 CLS，用全图平均代替
+            g = t.flatten(2).transpose(1, 2)
+            t = g.mean(1, keepdim=True)
+        else:
+            g = t[:, self.body.num_prefix_tokens:]
         a = self.att(self.q.expand(len(x), -1, -1), g, g, need_weights=False)[0][:, 0]
         return self.head(self.norm(torch.cat([t[:, 0], a], 1)))
 
@@ -49,6 +53,17 @@ class Data(torch.utils.data.Dataset):
     def __getitem__(self, i):
         f, y = self.items[i]
         return self.tf(Image.open(f).convert("RGB")), y
+
+
+def layer_depth(body):
+    """参数名 → 离输出有几层，用来给前面的层更小的学习率。"""
+    if hasattr(body, "blocks"):
+        n = len(body.blocks)
+        return lambda k: n - int(k.split(".")[1]) if k.startswith("blocks.") else 1 if k.startswith("norm") else n + 1
+    order = {k: i for i, k in enumerate(dict.fromkeys(".".join(k.split(".")[:4]) if ".blocks." in k else ".".join(k.split(".")[:2])
+                                                      for k, _ in body.named_parameters() if k.startswith("stages.")))}
+    n = len(order)
+    return lambda k: (n - order[".".join(k.split(".")[:4]) if ".blocks." in k else ".".join(k.split(".")[:2])]) * 12 / n if k.startswith("stages.") else 0 if k.startswith("head") else 13
 
 
 def main() -> None:
@@ -86,9 +101,10 @@ def main() -> None:
             train.append((f, CLASSES.index(y)))
     dl = torch.utils.data.DataLoader(Data(train, tr_tf), a.batch, shuffle=True, drop_last=True, num_workers=8, persistent_workers=True)
     # 分层学习率：头 ×20，第 k 层 × decay^(层数-k)
-    n, groups = len(body.blocks), {}
+    groups = {}
+    depth = layer_depth(body)
     for k, p in net.named_parameters():
-        d = 0 if not k.startswith("body.") else (n - int(k.split(".")[2]) if k.startswith("body.blocks.") else 1 if k.startswith("body.norm") else n + 1)
+        d = depth(k[5:]) if k.startswith("body.") else 0
         s = 20 if not k.startswith("body.") else a.decay ** d
         groups.setdefault((s, p.ndim > 1), []).append(p)
     opt = torch.optim.AdamW([{"params": v, "lr": a.lr * s, "base": a.lr * s, "weight_decay": .05 if w else 0} for (s, w), v in groups.items()])
@@ -113,8 +129,8 @@ def main() -> None:
                     p.lerp_(q, 1 - m) if p.is_floating_point() else p.copy_(q)
             tot += loss.item()
         print(f"{e + 1}/{a.epochs} loss {tot / len(dl):.3f} {time.time() - t0:.0f}s", flush=True)
+    torch.save({k: v.half() if v.is_floating_point() else v for k, v in ema.state_dict().items()}, out / f"{name}.pth")
     if a.fold < 0:
-        torch.save({k: v.half() if v.is_floating_point() else v for k, v in ema.state_dict().items()}, out / f"{name}.pth")
         return
     res = {}
     with torch.inference_mode(), torch.autocast("cuda", torch.bfloat16):

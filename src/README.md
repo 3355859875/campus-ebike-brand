@@ -26,7 +26,15 @@ uv run python src/export_brand.py
 | `augment.yaml` | 模型 A 的训练 / 增强参数 |
 | `augment_brand_v1.yaml` | 模型 B 的训练 / 增强参数（采用） |
 | `build_merged.py` | 合并老师训练集和自己的标注：去重、剔除和考卷同图的，输出 `data_merged/`（找车 + 品牌两套） |
+| `eda.py` | 数据体检：坏文件、框异常、重复图、同一张图的标注是否一致、类别分布 → `体检.json`、`重复图.csv` |
+| `dedupe.py` | 重复图判定：指纹粗筛 + 彩色缩略图确认（只用指纹会把白底商品图误判成同一张） |
+| `cv_labels.py` | 五折交叉验证（GPU）：每张图由没见过它的模型预测，用来找可疑标注、比较清洗前后 |
+| `clean_labels.py` | 按交叉验证、重复图、文件名自动清洗标注 → `清洗清单.csv`、`补框.json`；`build_merged.py --clean` 套用 |
 | `train_brand_cls.py` | 方法二的品牌模型：整车图 → 12 类 |
+| `foundation_probe.py` | 冻结 DINOv3 / DINOv2 + 线性分类，先看大模型的特征够不够用 |
+| `train_foundation.py` | 微调 DINOv3 认品牌（老师模型），五折和 `cv_labels.py` 相同 |
+| `distill.py` | 用微调好的 DINOv3 教 YOLO26s（学生模型）；`--alpha 0` 是不用老师的对照 |
+| `eval_det_cv.py` | 找车模型的五折成绩（只看框） |
 | `augment_brand.yaml` | 模型 B 的旧参数（对照组用过，留作复现） |
 
 ```bash

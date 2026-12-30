@@ -25,7 +25,8 @@ def load(d: Path, size: int):
     import timm
     from safetensors.torch import load_file
     c = json.loads((d / "config.json").read_text())
-    m = timm.create_model(c["architecture"], pretrained=False, num_classes=0, img_size=size, dynamic_img_size=True)
+    vit = {"img_size": size, "dynamic_img_size": True} if c["architecture"].startswith("vit") else {}
+    m = timm.create_model(c["architecture"], pretrained=False, num_classes=0, **vit)
     w = load_file(d / "model.safetensors")
     if "pos_embed" in w and hasattr(m, "pos_embed") and m.pos_embed is not None and w["pos_embed"].shape != m.pos_embed.shape:
         from timm.models.vision_transformer import checkpoint_filter_fn
